@@ -17,7 +17,7 @@ class Scanner:
         self.bot = bot
         self.exchange = MexcClient()
 
-    def scan_once(self):
+    def scan_once(self, side_filter=None):
         # The eligible universe is MEXC Futures only. Other exchanges supply
         # fallback quotes/candles, never the list of eligible contracts.
         tickers = self.exchange.tickers()
@@ -44,6 +44,7 @@ class Scanner:
         log.info("MEXC Futures hareketlilik taraması: %s coin (hacim sıralaması kullanılmıyor).", len(candidates))
 
         signals = []
+        analyzed = 0
         for daily_move, turnover, symbol in candidates:
             try:
                 candles_1h = self.exchange.klines(symbol, "Min60", 150)
@@ -52,9 +53,10 @@ class Scanner:
                                   confirm_candles=candles_15m)
                 if not result:
                     continue
-                if result["long_valid"] and result["long_score"] >= MIN_SIGNAL_SCORE:
+                analyzed += 1
+                if side_filter in (None, "LONG") and result["long_valid"] and result["long_score"] >= MIN_SIGNAL_SCORE:
                     signals.append((result["long_score"], symbol, "LONG", result))
-                if result["short_valid"] and result["short_score"] >= MIN_SIGNAL_SCORE:
+                if side_filter in (None, "SHORT") and result["short_valid"] and result["short_score"] >= MIN_SIGNAL_SCORE:
                     signals.append((result["short_score"], symbol, "SHORT", result))
             except Exception as exc:
                 log.warning("%s taraması atlandı: %s", symbol, exc)
@@ -75,7 +77,9 @@ class Scanner:
                 time.sleep(3.2)
             except Exception as exc:
                 log.warning("%s %s Telegram'a gönderilemedi: %s", symbol, side, exc)
+        summary = f"Tarama kaynağı: {self.exchange.provider or 'bilinmiyor'}\\nİncelenen: {analyzed}/{len(candidates)} sözleşme\\nTeyitli aday: {len(signals)}\\nGönderilen sinyal: {sent}"
         log.info("Hareketlilik taraması tamamlandı: %s teyitli aday, %s sinyal gönderildi.", len(signals), sent)
+        return summary
 
     @staticmethod
     def _level_text(level):
