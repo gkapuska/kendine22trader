@@ -93,22 +93,22 @@ class Scanner:
         levels = r["levels"]
         support = levels["support"]
         resistance = levels["resistance"]
-        reason_text = "\\n".join("• " + x for x in reasons)
+        reason_text = "\n".join("• " + x for x in reasons)
         rsi_text = f"{r['rsi']:.1f}" if r["rsi"] is not None else "Veri yok"
         above = " | ".join(f"{x['price']:.8g} {x['label']}" for x in levels["levels_above"][:3]) or "Yok"
         below = " | ".join(f"{x['price']:.8g} {x['label']}" for x in levels["levels_below"][:3]) or "Yok"
         return (
-            f"🚨 TEYİTLİ {side} — {r['symbol'].replace('_','')}\\n"
-            f"Teknik uyum skoru: {score}/100 (başarı yüzdesi değildir)\\n"
-            f"Referans giriş: {entry:.8g}\\n"
-            f"Stop: {stop:.8g} | İlk hedef: {target:.8g}\\n"
-            f"RSI(14) 1H: {rsi_text} | Hacim: {r['volume_ratio']:.2f}x\\n"
-            f"1H değişim: {r['change_1h']:+.2f}% | 24H: {r['change_24h']:+.2f}%\\n\\n"
-            f"⬆️ Üst likidite/direnç adayları: {above}\\n"
-            f"⬇️ Alt likidite/destek adayları: {below}\\n"
-            f"Yakın destek: {Scanner._level_text(support)}\\n"
-            f"Yakın direnç: {Scanner._level_text(resistance)}\\n\\n"
-            f"Teyitler:\\n{reason_text}\\n\\n"
+            f"🚨 TEYİTLİ {side} — {r['symbol'].replace('_','')}\n"
+            f"Teknik uyum skoru: {score}/100 (başarı yüzdesi değildir)\n"
+            f"Referans giriş: {entry:.8g}\n"
+            f"Stop: {stop:.8g} | İlk hedef: {target:.8g}\n"
+            f"RSI(14) 1H: {rsi_text} | Hacim: {r['volume_ratio']:.2f}x\n"
+            f"1H değişim: {r['change_1h']:+.2f}% | 24H: {r['change_24h']:+.2f}%\n\n"
+            f"⬆️ Üst likidite/direnç adayları: {above}\n"
+            f"⬇️ Alt likidite/destek adayları: {below}\n"
+            f"Yakın destek: {Scanner._level_text(support)}\n"
+            f"Yakın direnç: {Scanner._level_text(resistance)}\n\n"
+            f"Teyitler:\n{reason_text}\n\n"
             "Sinyal koşulları: 1H trend + 20 mum kırılımı + hacim + 15m teyit. "
             "Likidite seviyeleri teknik tahmindir; gerçek tasfiye emirleri değildir."
         )
