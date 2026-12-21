@@ -196,7 +196,7 @@ class MexcClient:
         for name, fetch in providers:
             try:
                 rows = fetch(symbol, interval, limit)
-                if len(rows) < min(int(limit), 105 if interval == "Min60" else 30):
+                if len(rows) < min(int(limit), 106 if interval == "Min60" else 30):
                     raise MexcError(f"{name} mum sayısı yetersiz: {len(rows)}")
                 self.analysis_provider = name
                 return rows
