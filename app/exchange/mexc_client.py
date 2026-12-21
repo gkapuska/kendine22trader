@@ -189,6 +189,20 @@ class MexcClient:
             raise MexcError(f"{symbol} MEXC mum verisi yetersiz: {len(rows)} sağlam kayıt.")
         return rows[-int(limit):]
 
+    def analysis_klines(self, symbol, interval="Min60", limit=150):
+        """Manual analysis may fall back to another venue when MEXC blocks public requests."""
+        providers = (("MEXC Futures", self._mexc_klines), ("Bybit Linear", self._bybit_klines), ("Binance USD-M Futures", self._binance_klines))
+        errors = []
+        for name, fetch in providers:
+            try:
+                rows = fetch(symbol, interval, limit)
+                if len(rows) < min(int(limit), 105 if interval == "Min60" else 30):
+                    raise MexcError(f"{name} mum sayısı yetersiz: {len(rows)}")
+                self.analysis_provider = name
+                return rows
+            except Exception as exc:
+                errors.append(f"{name}: {exc}")
+        raise MexcError(f"{symbol} analiz verisi alınamadı: " + "; ".join(errors))
     def klines(self, symbol, interval="Min60", limit=100):
         rows = self._mexc_klines(symbol, interval, limit)
         self.provider = "MEXC Futures"
