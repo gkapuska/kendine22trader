@@ -60,10 +60,10 @@ class Commands:
                 logging.getLogger(__name__).warning('RSI map %s skipped: %s', symbol, exc)
         if not rows: return '⚠️ RSI haritası oluşturulamadı. MEXC Futures mum verisi alınamadı.'
         rows.sort(key=lambda row: abs(row[1]), reverse=True)
-        lines = ['<b>🗺 MEXC FUTURES · RSI HEATMAP</b>', '<i>Hareketli ve likit ilk 15 sözleşme · canlı tarama</i>', '<pre>COIN      15D     1S      4S', '──────────────────────────']
+        lines = ['🗺 MEXC FUTURES · RSI HEATMAP', 'Hareketli ve likit ilk 15 sözleşme · canlı tarama', 'COIN       15DK    1S      4S', '──────────────────────────']
         for symbol, change, r15, r1h, r4h in rows:
             lines.append(f'{symbol[:8].ljust(8)} {self._rsi_cell(r15)}  {self._rsi_cell(r1h)}  {self._rsi_cell(r4h)}')
-        lines.extend(['──────────────────────────</pre>', '🟥 0–29 aşırı satım  🟧 30–39 zayıf', '⬜ 40–59 nötr  🟩 60–69 güçlü  🟦 70–100 aşırı alım', '<i>RSI tek başına al/sat sinyali değildir. RSI(14), 15dk / 1s / 4s.</i>'])
+        lines.extend(['──────────────────────────', '🟥 0–29 aşırı satım  🟧 30–39 zayıf', '⬜ 40–59 nötr  🟩 60–69 güçlü  🟦 70–100 aşırı alım', 'RSI tek başına al/sat sinyali değildir. RSI(14), 15dk / 1s / 4s.'])
         return '\n'.join(lines)
     def handle(self, message):
         if not self.authorized(message):
