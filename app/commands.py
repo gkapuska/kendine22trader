@@ -52,7 +52,7 @@ class Commands:
             try:
                 values = []
                 for timeframe in ('Min15', 'Min60', 'Hour4'):
-                    candles = self.scanner.exchange.klines(symbol, timeframe, 80)
+                    candles = self.scanner.exchange.analysis_klines(symbol, timeframe, 80)
                     values.append(rsi([float(c['close']) for c in candles], 14))
                 rows.append((symbol.replace('_USDT', ''), change, *values))
             except Exception as exc:
@@ -60,7 +60,8 @@ class Commands:
                 logging.getLogger(__name__).warning('RSI map %s skipped: %s', symbol, exc)
         if not rows: return '⚠️ RSI haritası oluşturulamadı. MEXC Futures mum verisi alınamadı.'
         rows.sort(key=lambda row: abs(row[1]), reverse=True)
-        lines = ['🗺 MEXC FUTURES · RSI HEATMAP', 'Hareketli ve likit ilk 15 sözleşme · canlı tarama', 'COIN       15DK    1S      4S', '──────────────────────────']
+        provider = getattr(self.scanner.exchange, "provider", "yedek veri")
+        lines = [f'🗺 USDT PERPETUAL · RSI HEATMAP ({provider})', 'Hareketli ve likit ilk 15 sözleşme · canlı tarama', 'COIN       15DK    1S      4S', '──────────────────────────']
         for symbol, change, r15, r1h, r4h in rows:
             lines.append(f'{symbol[:8].ljust(8)} {self._rsi_cell(r15)}  {self._rsi_cell(r1h)}  {self._rsi_cell(r4h)}')
         lines.extend(['──────────────────────────', '🟥 0–29 aşırı satım  🟧 30–39 zayıf', '⬜ 40–59 nötr  🟩 60–69 güçlü  🟦 70–100 aşırı alım', 'RSI tek başına al/sat sinyali değildir. RSI(14), 15dk / 1s / 4s.'])
@@ -138,7 +139,10 @@ class Commands:
             elif command == "/rsimap":
                 answer = self.build_rsi_map()
             elif command in ("/radar", "/long", "/short", "/hacim"):
-                answer = "Radar taraması başlatıldı. Sinyaller ilgili LONG/SHORT topic'lerine gönderilir."
+                side = "LONG" if command == "/long" else "SHORT" if command == "/short" else None
+                summary = self.scanner.scan_once(side_filter=side)
+                label = "LONG taraması" if side == "LONG" else "SHORT taraması" if side == "SHORT" else "Genel radar taraması"
+                answer = f"🔎 {label} tamamlandı\\n{summary}\\n\\nSinyaller ilgili LONG/SHORT topic'lerine yönlendirilir."
             else:
                 answer = "Bilinmeyen komut. /yardim"
             self.bot.send(answer, topic_id)
