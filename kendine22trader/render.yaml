@@ -1,0 +1,33 @@
+services:
+  - type: web
+    name: kendine22trader
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python run.py
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.11
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
+        value: "-1004499951553"
+      - key: TELEGRAM_LONG_TOPIC_ID
+        value: "67700"
+      - key: TELEGRAM_SHORT_TOPIC_ID
+        value: "54274"
+      - key: TELEGRAM_COMMAND_TOPIC_ID
+        value: "1"
+      - key: ALLOWED_USER_IDS
+        value: ""
+      - key: SCAN_INTERVAL_MINUTES
+        value: "15"
+      - key: MAX_COINS
+        value: "100"
+      - key: MIN_TURNOVER_USDT
+        value: "2000000"
+      - key: AUTO_SIGNALS_ENABLED
+        value: "true"
+      - key: OPEN_TO_GROUP_MEMBERS
+        value: "true"
