@@ -110,7 +110,15 @@ class Commands:
                         provider = getattr(self.scanner.exchange, "analysis_provider", "veri kaynağı bilinmiyor")
                         short_state = "✅ Teknik koşullar sağlandı" if result["short_valid"] else "⛔ Şu an teyitli SHORT koşulları tamam değil"
                         long_state = "✅ Teknik koşullar sağlandı" if result["long_valid"] else "⛔ LONG koşulları tamam değil"
-                        reasons = "\n".join("• " + x for x in result["short_reasons"]) or "• Negatif trend/kırılım/15dk teyit koşulları tamamlanmadı"
+                        reasons = "\n".join("• " + x for x in result["short_reasons"]) or "• Güçlü negatif momentum bileşeni henüz oluşmadı"
+                        missing_short = "\n".join("• " + x for x in result["short_diagnostics"]) or "• Eksik teyit yok"
+                        missing_long = "\n".join("• " + x for x in result["long_diagnostics"]) or "• Eksik teyit yok"
+                        if result["rsi"] < 30 and result["volume_ratio"] < 1:
+                            position_read = "Düşüş aşırı satıma yaklaşmış ve hacim zayıf: yeni SHORT kovalamak riskli; bu tek başına mevcut SHORT'u kapat sinyali değildir."
+                        elif result["short_valid"]:
+                            position_read = "Trend ve tetikleyiciler SHORT yönünde uyumlu; yine de pozisyon riski giriş ve kaldıraçla değerlendirilmelidir."
+                        else:
+                            position_read = "Mevcut veriler yeni SHORT için tam teyit vermiyor; trendin bozulup bozulmadığı ayrıca izlenmeli."
                         answer = (
                             f"📊 {raw} — ÇOKLU ANALİZ\n"
                             f"Veri: {provider} | 1H: {len(candles_1h)-1} kapanmış mum | 15m: {len(candles_15m)-1} mum\n"
@@ -119,7 +127,10 @@ class Commands:
                             f"1H değişim: {result['change_1h']:+.2f}% | 24H: {result['change_24h']:+.2f}%\n"
                             f"SHORT skoru: {result['short_score']}/100 — {short_state}\n"
                             f"LONG skoru: {result['long_score']}/100 — {long_state}\n\n"
-                            f"SHORT değerlendirmesi:\n{reasons}\n\n"
+                            f"SHORT olumlu bulgular:\n{reasons}\n\n"
+                            f"SHORT eksik teyitler:\n{missing_short}\n\n"
+                            f"LONG eksik teyitler:\n{missing_long}\n\n"
+                            f"Pozisyon yorumu: {position_read}\n\n"
                             f"Yakın destek: {sup}\nYakın direnç: {res}\n"
                             f"SHORT teknik stop tahmini: {result['short_sl']:.8g} | hedef tahmini: {result['short_tp']:.8g}\n\n"
                             "Skor başarı olasılığı değildir. Stop/hedef teknik tahmindir; açık pozisyon giriş fiyatını bilmez."
