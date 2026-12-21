@@ -47,8 +47,8 @@ class Scanner:
         analyzed = 0
         for daily_move, turnover, symbol in candidates:
             try:
-                candles_1h = self.exchange.klines(symbol, "Min60", 150)
-                candles_15m = self.exchange.klines(symbol, "Min15", 100)
+                candles_1h = self.exchange.analysis_klines(symbol, "Min60", 150)
+                candles_15m = self.exchange.analysis_klines(symbol, "Min15", 100)
                 result = evaluate(symbol, candles_1h, {}, timeframe=SCAN_TIMEFRAME,
                                   confirm_candles=candles_15m)
                 if not result:
