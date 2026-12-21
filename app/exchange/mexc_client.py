@@ -1,4 +1,5 @@
 import logging
+import time
 import requests
 from app.config import REQUEST_TIMEOUT_SECONDS
 
@@ -19,6 +20,8 @@ class MexcClient:
         self.session = requests.Session()
         self.session.headers.update({"User-Agent": "TG2027-Trader/1.2"})
         self.provider = None
+        self._contracts_cache = None
+        self._contracts_cache_at = 0
 
     def _json(self, base, path, params=None):
         try:
@@ -79,7 +82,33 @@ class MexcClient:
             raise MexcError("MEXC ticker formatı geçersiz.")
         return data
 
+    def _mexc_contract_universe(self):
+        # MEXC's contract metadata is the source of truth for eligible symbols.
+        if self._contracts_cache and time.time() - self._contracts_cache_at < 900:
+            return self._contracts_cache
+        payload = self._json(MEXC_BASE, "/api/v1/contract/detail/country")
+        data = payload.get("data") if isinstance(payload, dict) else None
+        if isinstance(data, dict):
+            data = [data]
+        if not isinstance(data, list) or not data:
+            raise MexcError("MEXC Futures kontrat listesi alınamadı; güvenli modda tarama durduruldu.")
+        symbols = {
+            str(row.get("symbol", "")) for row in data
+            if isinstance(row, dict)
+            and row.get("quoteCoin") == "USDT"
+            and int(row.get("futureType", 0) or 0) == 1
+            and int(row.get("state", 0) or 0) == 0
+            and str(row.get("symbol", "")).endswith("_USDT")
+        }
+        if not symbols:
+            raise MexcError("MEXC Futures USDT perpetual evreni boş.")
+        self._contracts_cache = symbols
+        self._contracts_cache_at = time.time()
+        log.info("MEXC Futures sözleşme evreni doğrulandı: %s coin", len(symbols))
+        return symbols
+
     def tickers(self):
+        universe = self._mexc_contract_universe()
         providers = (
             ("Bybit Linear", self._bybit_tickers),
             ("Binance USD-M Futures", self._binance_tickers),
@@ -88,7 +117,9 @@ class MexcClient:
         errors = []
         for name, fetch in providers:
             try:
-                rows = fetch()
+                rows = [row for row in fetch() if row.get("symbol") in universe]
+                if not rows:
+                    raise MexcError(f"{name} verisi MEXC Futures listesiyle eşleşmedi.")
                 self.provider = name
                 log.info("Piyasa veri kaynağı: %s (%s sembol)", name, len(rows))
                 return rows
