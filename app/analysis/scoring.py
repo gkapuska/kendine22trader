@@ -37,10 +37,10 @@ def evaluate(symbol, candles, ticker, timeframe=DEFAULT_TIMEFRAME):
         short_score += 15
         short_reasons.append(f"24s değişim {change_24h:.2f}%")
     if vol_ratio >= 1.5 and change_1h > 0:
-        long_score += 15
+        long_score += 20
         long_reasons.append(f"Yükseliş hacmi 20 mum ortalamasının {vol_ratio:.2f} katı")
     if vol_ratio >= 1.5 and change_1h < 0:
-        short_score += 15
+        short_score += 20
         short_reasons.append(f"Düşüş hacmi 20 mum ortalamasının {vol_ratio:.2f} katı")
     if r is not None and 52 <= r <= 68:
         long_score += 15
@@ -49,10 +49,10 @@ def evaluate(symbol, candles, ticker, timeframe=DEFAULT_TIMEFRAME):
         short_score += 15
         short_reasons.append(f"RSI({RSI_PERIOD}) {r:.1f}: negatif momentum")
     if closes[-1] > candles[-2]["high"]:
-        long_score += 20
+        long_score += 25
         long_reasons.append("Tamamlanmış mum önceki mum tepesini kırdı")
     if closes[-1] < candles[-2]["low"]:
-        short_score += 20
+        short_score += 25
         short_reasons.append("Tamamlanmış mum önceki mum dibini kırdı")
 
     atr_value = levels["atr"] or last * 0.01
