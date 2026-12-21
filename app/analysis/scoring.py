@@ -134,6 +134,26 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
     long_tp = resistance["price"] if resistance and resistance["price"] > last else last + 2.5 * atr_value
     short_tp = support["price"] if support and support["price"] < last else last - 2.5 * atr_value
 
+    # Explain every missing gate; a zero signal score must never look like an empty analysis.
+    long_diagnostics = []
+    short_diagnostics = []
+    if not trend_long: long_diagnostics.append("1H EMA trendi tam yükseliş diziliminde değil")
+    if not trend_short: short_diagnostics.append("1H EMA trendi tam düşüş diziliminde değil")
+    if not breakout_long: long_diagnostics.append("Son 20 mumun tepesinin üzerinde ATR teyitli kırılım yok")
+    if not breakout_short: short_diagnostics.append("Son 20 mumun dibinin altında ATR teyitli kırılım yok")
+    if vol_ratio < MIN_VOLUME_RATIO:
+        note = f"Hacim zayıf: {vol_ratio:.2f}x (gereken en az {MIN_VOLUME_RATIO:.1f}x)"
+        long_diagnostics.append(note)
+        short_diagnostics.append(note)
+    if r is None or not 50 <= r <= 70: long_diagnostics.append(f"LONG için RSI 50–70 aralığında değil (mevcut: {r:.1f})" if r is not None else "RSI hesaplanamadı")
+    if r is None or not 30 <= r <= 50: short_diagnostics.append(f"SHORT için RSI 30–50 aralığında değil (mevcut: {r:.1f})" if r is not None else "RSI hesaplanamadı")
+    if change_1h < 0.35: long_diagnostics.append(f"1H yükseliş momentumu yetersiz ({change_1h:+.2f}%)")
+    if change_1h > -0.35: short_diagnostics.append(f"1H düşüş momentumu yetersiz ({change_1h:+.2f}%)")
+    if not confirm_long: long_diagnostics.append(confirm_long_text)
+    if not confirm_short: short_diagnostics.append(confirm_short_text)
+    if resistance_gap is not None and resistance_gap < 0.8: long_diagnostics.append(f"Yakın direnç alanı dar ({resistance_gap:.2f}%)")
+    if support_gap is not None and support_gap < 0.8: short_diagnostics.append(f"Yakın destek alanı dar ({support_gap:.2f}%)")
+
     return {
         "symbol": symbol, "price": last, "rsi": r,
         "rsi_period": RSI_PERIOD, "timeframe": timeframe,
@@ -141,7 +161,8 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
         "change_24h": change_24h, "long_score": long_score,
         "short_score": short_score, "long_valid": long_valid,
         "short_valid": short_valid, "long_reasons": long_reasons,
-        "short_reasons": short_reasons, "levels": levels,
+        "short_reasons": short_reasons, "long_diagnostics": long_diagnostics,
+        "short_diagnostics": short_diagnostics, "levels": levels,
         "long_entry": last, "short_entry": last,
         "long_sl": long_sl, "short_sl": short_sl,
         "long_tp": long_tp, "short_tp": short_tp,
