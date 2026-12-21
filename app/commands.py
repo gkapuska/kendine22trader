@@ -1,5 +1,6 @@
 from app import config
 from app.analysis.scoring import evaluate
+from app.analysis.indicators import rsi
 
 HELP = """📡 KENDİNE22 TRADER — KOMUTLAR
 /analiz BTC_USDT veya BTCUSDT.P
@@ -24,6 +25,46 @@ class Commands:
             return uid in config.ALLOWED_USER_IDS
         return config.OPEN_TO_GROUP_MEMBERS
 
+    @staticmethod
+    def _rsi_cell(value):
+        if value is None: return '  —  '
+        if value < 30: return f'🟥{value:4.0f}'
+        if value < 40: return f'🟧{value:4.0f}'
+        if value < 60: return f'⬜{value:4.0f}'
+        if value < 70: return f'🟩{value:4.0f}'
+        return f'🟦{value:4.0f}'
+
+    def build_rsi_map(self):
+        tickers = self.scanner.exchange.tickers()
+        ranked = []
+        for ticker in tickers:
+            symbol = ticker.get('symbol', '')
+            if not symbol.endswith('_USDT'): continue
+            try:
+                change = float(ticker.get('riseFallRate') or 0)
+                if abs(change) <= 1: change *= 100
+                turnover = float(ticker.get('amount24') or ticker.get('amount') or 0)
+            except (TypeError, ValueError): continue
+            if turnover >= 500_000: ranked.append((abs(change), symbol, change))
+        ranked.sort(reverse=True)
+        rows = []
+        for _, symbol, change in ranked[:15]:
+            try:
+                values = []
+                for timeframe in ('Min15', 'Min60', 'Hour4'):
+                    candles = self.scanner.exchange.klines(symbol, timeframe, 80)
+                    values.append(rsi([float(c['close']) for c in candles], 14))
+                rows.append((symbol.replace('_USDT', ''), change, *values))
+            except Exception as exc:
+                import logging
+                logging.getLogger(__name__).warning('RSI map %s skipped: %s', symbol, exc)
+        if not rows: return '⚠️ RSI haritası oluşturulamadı. MEXC Futures mum verisi alınamadı.'
+        rows.sort(key=lambda row: abs(row[1]), reverse=True)
+        lines = ['<b>🗺 MEXC FUTURES · RSI HEATMAP</b>', '<i>Hareketli ve likit ilk 15 sözleşme · canlı tarama</i>', '<pre>COIN      15D     1S      4S', '──────────────────────────']
+        for symbol, change, r15, r1h, r4h in rows:
+            lines.append(f'{symbol[:8].ljust(8)} {self._rsi_cell(r15)}  {self._rsi_cell(r1h)}  {self._rsi_cell(r4h)}')
+        lines.extend(['──────────────────────────</pre>', '🟥 0–29 aşırı satım  🟧 30–39 zayıf', '⬜ 40–59 nötr  🟩 60–69 güçlü  🟦 70–100 aşırı alım', '<i>RSI tek başına al/sat sinyali değildir. RSI(14), 15dk / 1s / 4s.</i>'])
+        return '\n'.join(lines)
     def handle(self, message):
         if not self.authorized(message):
             return
@@ -59,8 +100,10 @@ class Commands:
                     answer = self.scanner.format_signal(result, "LONG") if result else "Yeterli mum verisi yok."
                     if result:
                         answer += f"\n\nSHORT teknik skoru: {result['short_score']}/100"
-            elif command in ("/radar", "/long", "/short", "/hacim", "/rsimap"):
-                answer = "Radar taraması başlatıldı. Sonuçlar uygun LONG/SHORT topic'lerine gönderilir."
+            elif command == "/rsimap":
+                answer = self.build_rsi_map()
+            elif command in ("/radar", "/long", "/short", "/hacim"):
+                answer = "Radar taraması başlatıldı. Sinyaller ilgili LONG/SHORT topic'lerine gönderilir."
             else:
                 answer = "Bilinmeyen komut. /yardim"
             self.bot.send(answer, topic_id)
