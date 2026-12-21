@@ -6,7 +6,7 @@ from app.config import REQUEST_TIMEOUT_SECONDS
 log = logging.getLogger(__name__)
 BYBIT_BASE = "https://api.bybit.com"
 BINANCE_BASE = "https://fapi.binance.com"
-MEXC_BASE = "https://contract.mexc.com"
+MEXC_BASE = "https://api.mexc.com"
 
 
 class MexcError(RuntimeError):
