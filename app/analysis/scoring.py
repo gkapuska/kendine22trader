@@ -31,10 +31,10 @@ def evaluate(symbol, candles, ticker, timeframe=DEFAULT_TIMEFRAME):
         short_score += 25
         short_reasons.append("Fiyat EMA20/50/100 altında; düşüş dizilimi")
     if change_24h > 1.5:
-        long_score += 10
+        long_score += 15
         long_reasons.append(f"24s değişim +{change_24h:.2f}%")
     if change_24h < -1.5:
-        short_score += 10
+        short_score += 15
         short_reasons.append(f"24s değişim {change_24h:.2f}%")
     if vol_ratio >= 1.5 and change_1h > 0:
         long_score += 15
