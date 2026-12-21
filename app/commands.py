@@ -1,3 +1,4 @@
+import threading
 from app import config
 from app.analysis.scoring import evaluate
 from app.analysis.indicators import rsi
@@ -140,9 +141,15 @@ class Commands:
                 answer = self.build_rsi_map()
             elif command in ("/radar", "/long", "/short", "/hacim"):
                 side = "LONG" if command == "/long" else "SHORT" if command == "/short" else None
-                summary = self.scanner.scan_once(side_filter=side)
                 label = "LONG taraması" if side == "LONG" else "SHORT taraması" if side == "SHORT" else "Genel radar taraması"
-                answer = f"🔎 {label} tamamlandı\\n{summary}\\n\\nSinyaller ilgili LONG/SHORT topic'lerine yönlendirilir."
+                def run_requested_scan():
+                    try:
+                        summary = self.scanner.scan_once(side_filter=side)
+                        self.bot.send(f"🔎 {label} tamamlandı\\n{summary}\\n\\nSinyaller ilgili LONG/SHORT topic'lerine yönlendirilir.", topic_id)
+                    except Exception as exc:
+                        self.bot.send(f"⚠️ {label} başarısız: {exc}", topic_id)
+                threading.Thread(target=run_requested_scan, daemon=True).start()
+                answer = f"⏳ {label} başlatıldı. Tarama bitince sonuç bu konuya gönderilecek."
             else:
                 answer = "Bilinmeyen komut. /yardim"
             self.bot.send(answer, topic_id)
