@@ -1,5 +1,9 @@
+import logging
 import requests
 from app import config
+
+log = logging.getLogger(__name__)
+
 
 class TelegramBot:
     def __init__(self):
@@ -7,32 +11,55 @@ class TelegramBot:
             raise RuntimeError("TELEGRAM_BOT_TOKEN tanımlı değil.")
         self.base = f"https://api.telegram.org/bot{config.BOT_TOKEN}"
         self.offset = 0
+        self.session = requests.Session()
+
+    def _request(self, method, *, json=None, params=None, timeout=20):
+        try:
+            if json is not None:
+                response = self.session.post(
+                    self.base + "/" + method, json=json, params=params, timeout=timeout
+                )
+            else:
+                response = self.session.get(
+                    self.base + "/" + method, params=params, timeout=timeout
+                )
+        except requests.RequestException as exc:
+            # Telegram URLs contain the bot token; never log or expose them.
+            raise RuntimeError(f"Telegram bağlantı hatası: {type(exc).__name__}") from exc
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            raise RuntimeError(
+                f"Telegram geçersiz yanıt döndürdü (HTTP {response.status_code})."
+            ) from exc
+        if not response.ok or not payload.get("ok"):
+            description = str(payload.get("description", "Bilinmeyen Telegram API hatası"))
+            log.error("Telegram API hatası: HTTP %s — %s", response.status_code, description)
+            raise RuntimeError(
+                f"Telegram API hatası (HTTP {response.status_code}): {description}"
+            )
+        return payload.get("result")
 
     def send(self, text, topic_id=None):
-        data = {"chat_id": config.CHAT_ID, "text": text, "disable_web_page_preview": True}
+        data = {
+            "chat_id": config.CHAT_ID,
+            "text": str(text)[:4096],
+            "disable_web_page_preview": True,
+        }
         if topic_id is not None:
             data["message_thread_id"] = topic_id
-        r = requests.post(self.base + "/sendMessage", json=data, timeout=15)
-        r.raise_for_status()
-        result = r.json()
-        if not result.get("ok"):
-            raise RuntimeError(f"Telegram mesaj hatası: {result}")
-        return result["result"]
+        return self._request("sendMessage", json=data, timeout=15)
 
     def updates(self):
-        r = requests.get(self.base + "/getUpdates", params={
-            "offset": self.offset, "timeout": 20,
-            "allowed_updates": ["message"]
-        }, timeout=25)
-        r.raise_for_status()
-        payload = r.json()
-        if not payload.get("ok"):
-            raise RuntimeError("Telegram getUpdates başarısız.")
-        return payload.get("result", [])
+        return self._request("getUpdates", params={
+            "offset": self.offset,
+            "timeout": 20,
+            "allowed_updates": '["message"]',
+        }, timeout=25) or []
 
     def poll(self, handler):
         for update in self.updates():
             self.offset = max(self.offset, update["update_id"] + 1)
-            msg = update.get("message")
-            if msg:
-                handler(msg)
+            message = update.get("message")
+            if message:
+                handler(message)
