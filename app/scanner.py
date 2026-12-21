@@ -8,6 +8,7 @@ log = logging.getLogger(__name__)
 SCAN_TIMEFRAME = "1H"
 MIN_SIGNAL_SCORE = 85
 MAX_SIGNALS_PER_SCAN = 3
+SCAN_UNIVERSE_LIMIT = min(config.MAX_COINS, 50)
 MIN_TURNOVER_USDT = max(750_000, config.MIN_TURNOVER_USDT * 0.5)
 
 
@@ -39,7 +40,7 @@ class Scanner:
             # a minimum tradability filter so sleepy mega-caps don't dominate.
             candidates.append((abs(daily_change), turnover, symbol))
         candidates.sort(key=lambda x: (x[0], x[1]), reverse=True)
-        candidates = candidates[:config.MAX_COINS]
+        candidates = candidates[:SCAN_UNIVERSE_LIMIT]
         log.info("MEXC Futures hareketlilik taraması: %s coin (hacim sıralaması kullanılmıyor).", len(candidates))
 
         signals = []
@@ -57,7 +58,7 @@ class Scanner:
                     signals.append((result["short_score"], symbol, "SHORT", result))
             except Exception as exc:
                 log.warning("%s taraması atlandı: %s", symbol, exc)
-            time.sleep(0.18)
+            time.sleep(0.5)
 
         signals.sort(key=lambda item: item[0], reverse=True)
         sent = 0
