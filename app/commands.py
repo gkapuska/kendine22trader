@@ -11,7 +11,7 @@ HELP = """📡 KENDİNE22 TRADER — KOMUTLAR
 /durum — bot durumu
 /yardim — komut listesi
 
-Tarama zaman dilimi: 1H. 4H ve gelişmiş formasyon analizi sonraki sürümde genişletilecektir."""
+Tarama zaman dilimi: 1H. Sinyaller teknik tarama çıktısıdır; kâr garantisi değildir."""
 
 class Commands:
     def __init__(self, bot, scanner):
@@ -35,11 +35,18 @@ class Commands:
         chat = message.get("chat", {})
         if str(chat.get("id")) != config.CHAT_ID:
             return
+        # Reply in the same forum topic the command came from. Do not assume
+        # that a configured topic ID exists; send to the chat if no topic.
+        topic_id = message.get("message_thread_id")
         try:
             if command in ("/yardim", "/help", "/start"):
                 answer = HELP
             elif command == "/durum":
-                answer = f"✅ Bot çalışıyor.\nTarama aralığı: {config.SCAN_INTERVAL_MINUTES} dk\nMaksimum coin: {config.MAX_COINS}\nOtomatik sinyal: {'Açık' if config.AUTO_SIGNALS_ENABLED else 'Kapalı'}"
+                answer = (
+                    f"✅ Bot çalışıyor.\nTarama aralığı: {config.SCAN_INTERVAL_MINUTES} dk"
+                    f"\nMaksimum coin: {config.MAX_COINS}"
+                    f"\nOtomatik sinyal: {'Açık' if config.AUTO_SIGNALS_ENABLED else 'Kapalı'}"
+                )
             elif command == "/analiz":
                 if not args:
                     answer = "Kullanım: /analiz BTC_USDT"
@@ -48,15 +55,18 @@ class Commands:
                     if not symbol.endswith("_USDT"):
                         symbol += "_USDT"
                     candles = self.scanner.exchange.klines(symbol, "Min60", 80)
-                    r = evaluate(symbol, candles, {})
-                    answer = self.scanner.format_signal(r, "LONG") if r else "Yeterli mum verisi yok."
-                    if r:
-                        answer += f"\n\nSHORT teknik skoru: {r['short_score']}/100"
+                    result = evaluate(symbol, candles, {})
+                    answer = self.scanner.format_signal(result, "LONG") if result else "Yeterli mum verisi yok."
+                    if result:
+                        answer += f"\n\nSHORT teknik skoru: {result['short_score']}/100"
             elif command in ("/radar", "/long", "/short", "/hacim", "/rsimap"):
                 answer = "Radar taraması başlatıldı. Sonuçlar uygun LONG/SHORT topic'lerine gönderilir."
-                # Trigger one pass in background is not implemented from command handler.
             else:
                 answer = "Bilinmeyen komut. /yardim"
-            self.bot.send(answer, config.COMMAND_TOPIC_ID)
+            self.bot.send(answer, topic_id)
         except Exception as exc:
-            self.bot.send(f"⚠️ Komut işlenemedi: {exc}", config.COMMAND_TOPIC_ID)
+            # Avoid recursive error-send loops if Telegram rejects the message.
+            try:
+                self.bot.send(f"⚠️ Komut işlenemedi: {exc}", topic_id)
+            except Exception:
+                pass
