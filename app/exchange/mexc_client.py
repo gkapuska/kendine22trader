@@ -109,7 +109,13 @@ class MexcClient:
         return symbols
 
     def tickers(self):
-        universe = self._mexc_contract_universe()
+        universe = None
+        universe_error = None
+        try:
+            universe = self._mexc_contract_universe()
+        except MexcError as exc:
+            universe_error = str(exc)
+            log.warning("MEXC kontrat evreni erişilemiyor; yedek USDT perpetual evreni kullanılacak: %s", exc)
         providers = (
             ("MEXC Futures", self._mexc_tickers),
             ("Bybit Linear", self._bybit_tickers),
@@ -118,16 +124,18 @@ class MexcClient:
         errors = []
         for name, fetch in providers:
             try:
-                rows = [row for row in fetch() if row.get("symbol") in universe]
+                fetched = fetch()
+                rows = [row for row in fetched if universe is None or row.get("symbol") in universe]
                 if not rows:
-                    raise MexcError(f"{name} verisi MEXC Futures listesiyle eşleşmedi.")
-                self.provider = name
-                log.info("Piyasa veri kaynağı: %s (%s sembol)", name, len(rows))
+                    raise MexcError(f"{name} ticker listesi boş veya MEXC evreniyle eşleşmedi.")
+                self.provider = name + (" (yedek evren)" if universe is None else "")
+                log.info("Piyasa veri kaynağı: %s (%s sembol)", self.provider, len(rows))
                 return rows
             except MexcError as exc:
                 errors.append(str(exc))
                 log.warning("%s ticker alınamadı: %s", name, exc)
-        raise MexcError("Hiçbir piyasa kaynağı çalışmadı: " + "; ".join(errors))
+        prefix = (universe_error + "; ") if universe_error else ""
+        raise MexcError(prefix + "Hiçbir piyasa kaynağı çalışmadı: " + "; ".join(errors))
 
     def _bybit_klines(self, symbol, interval, limit):
         pair = symbol.replace("_", "").replace(".P", "")
