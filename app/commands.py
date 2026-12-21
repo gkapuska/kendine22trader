@@ -90,16 +90,40 @@ class Commands:
                 )
             elif command == "/analiz":
                 if not args:
-                    answer = "Kullanım: /analiz BTC_USDT"
+                    answer = "Kullanım: /analiz MON_USDT"
                 else:
-                    symbol = args[0].upper().replace(".P", "").replace("USDT", "_USDT")
-                    if not symbol.endswith("_USDT"):
-                        symbol += "_USDT"
-                    candles = self.scanner.exchange.klines(symbol, "Min60", 80)
-                    result = evaluate(symbol, candles, {})
-                    answer = self.scanner.format_signal(result, "LONG") if result else "Yeterli mum verisi yok."
-                    if result:
-                        answer += f"\n\nSHORT teknik skoru: {result['short_score']}/100"
+                    raw = args[0].upper().strip().replace(".P", "").replace("/", "_")
+                    if raw.endswith("USDT") and not raw.endswith("_USDT"):
+                        raw = raw[:-4] + "_USDT"
+                    elif not raw.endswith("_USDT"):
+                        raw += "_USDT"
+                    candles_1h = self.scanner.exchange.analysis_klines(raw, "Min60", 150)
+                    candles_15m = self.scanner.exchange.analysis_klines(raw, "Min15", 100)
+                    result = evaluate(raw, candles_1h, {}, confirm_candles=candles_15m)
+                    if result is None:
+                        answer = f"⚠️ {raw} için en az 106 tamamlanmış 1 saatlik mum gerekli. Sağlanan: {max(0, len(candles_1h)-1)}"
+                    else:
+                        support = result["levels"]["support"]
+                        resistance = result["levels"]["resistance"]
+                        sup = f"{support['price']:.8g} ({support['label']})" if support else "yok"
+                        res = f"{resistance['price']:.8g} ({resistance['label']})" if resistance else "yok"
+                        provider = getattr(self.scanner.exchange, "analysis_provider", "veri kaynağı bilinmiyor")
+                        short_state = "✅ Teknik koşullar sağlandı" if result["short_valid"] else "⛔ Şu an teyitli SHORT koşulları tamam değil"
+                        long_state = "✅ Teknik koşullar sağlandı" if result["long_valid"] else "⛔ LONG koşulları tamam değil"
+                        reasons = "\n".join("• " + x for x in result["short_reasons"]) or "• Negatif trend/kırılım/15dk teyit koşulları tamamlanmadı"
+                        answer = (
+                            f"📊 {raw} — ÇOKLU ANALİZ\n"
+                            f"Veri: {provider} | 1H: {len(candles_1h)-1} kapanmış mum | 15m: {len(candles_15m)-1} mum\n"
+                            f"Son fiyat: {result['price']:.8g} USDT\n"
+                            f"RSI(14) 1H: {result['rsi']:.1f} | Hacim oranı: {result['volume_ratio']:.2f}x\n"
+                            f"1H değişim: {result['change_1h']:+.2f}% | 24H: {result['change_24h']:+.2f}%\n"
+                            f"SHORT skoru: {result['short_score']}/100 — {short_state}\n"
+                            f"LONG skoru: {result['long_score']}/100 — {long_state}\n\n"
+                            f"SHORT değerlendirmesi:\n{reasons}\n\n"
+                            f"Yakın destek: {sup}\nYakın direnç: {res}\n"
+                            f"SHORT teknik stop tahmini: {result['short_sl']:.8g} | hedef tahmini: {result['short_tp']:.8g}\n\n"
+                            "Skor başarı olasılığı değildir. Stop/hedef teknik tahmindir; açık pozisyon giriş fiyatını bilmez."
+                        )
             elif command == "/rsimap":
                 answer = self.build_rsi_map()
             elif command in ("/radar", "/long", "/short", "/hacim"):
