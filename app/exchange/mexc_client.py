@@ -6,7 +6,7 @@ from app.config import REQUEST_TIMEOUT_SECONDS
 log = logging.getLogger(__name__)
 BYBIT_BASE = "https://api.bybit.com"
 BINANCE_BASE = "https://fapi.binance.com"
-MEXC_BASE = "https://api.mexc.com"
+MEXC_BASE = "https://contract.mexc.com"
 
 
 class MexcError(RuntimeError):
@@ -166,36 +166,30 @@ class MexcClient:
         } for row in data]
 
     def _mexc_klines(self, symbol, interval, limit):
-        data = self._json(MEXC_BASE, f"/api/v1/contract/kline/{symbol}", {
-            "interval": interval, "limit": limit,
-        })
+        payload = self._json(MEXC_BASE, f"/api/v1/contract/kline/{symbol}", {"interval": interval})
+        if not isinstance(payload, dict) or payload.get("success") is not True:
+            raise MexcError(f"{symbol} MEXC mum isteği başarısız.")
+        data = payload.get("data")
         if not isinstance(data, dict):
-            raise MexcError(f"{symbol} MEXC mum verisi alınamadı.")
+            raise MexcError(f"{symbol} MEXC mum verisi eksik: data nesnesi yok.")
         keys = ("time", "open", "close", "high", "low", "vol")
-        if not all(key in data for key in keys):
-            raise MexcError(f"{symbol} MEXC mum verisi eksik.")
+        if not all(isinstance(data.get(key), list) for key in keys):
+            raise MexcError(f"{symbol} MEXC mum dizileri eksik.")
         count = min(len(data[key]) for key in keys)
-        return [{
-            "time": int(data["time"][i]), "open": float(data["open"][i]),
-            "close": float(data["close"][i]), "high": float(data["high"][i]),
-            "low": float(data["low"][i]), "vol": float(data["vol"][i]),
-            "amount": float(data["amount"][i]) if data.get("amount") else None,
-        } for i in range(count)]
+        rows = []
+        for i in range(count):
+            try:
+                row = {"time": int(data["time"][i]), "open": float(data["open"][i]), "close": float(data["close"][i]), "high": float(data["high"][i]), "low": float(data["low"][i]), "vol": float(data["vol"][i]), "amount": float(data["amount"][i]) if isinstance(data.get("amount"), list) else None}
+            except (TypeError, ValueError, IndexError):
+                continue
+            if row["time"] > 0 and all(row[k] > 0 for k in ("open", "close", "high", "low")) and row["high"] >= row["low"]:
+                rows.append(row)
+        rows.sort(key=lambda row: row["time"])
+        if len(rows) < min(int(limit), 30):
+            raise MexcError(f"{symbol} MEXC mum verisi yetersiz: {len(rows)} sağlam kayıt.")
+        return rows[-int(limit):]
 
     def klines(self, symbol, interval="Min60", limit=100):
-        providers = {
-            "Bybit Linear": self._bybit_klines,
-            "Binance USD-M Futures": self._binance_klines,
-            "MEXC Futures": self._mexc_klines,
-        }
-        order = [self.provider] + [p for p in providers if p != self.provider]
-        errors = []
-        for name in order:
-            try:
-                rows = providers[name](symbol, interval, limit)
-                self.provider = name
-                return rows
-            except MexcError as exc:
-                errors.append(f"{name}: {exc}")
-                log.warning("%s %s mum verisi alınamadı: %s", symbol, name, exc)
-        raise MexcError(f"{symbol} için mum verisi alınamadı: " + "; ".join(errors))
+        rows = self._mexc_klines(symbol, interval, limit)
+        self.provider = "MEXC Futures"
+        return rows
