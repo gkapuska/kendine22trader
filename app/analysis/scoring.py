@@ -3,14 +3,38 @@ from app.analysis.levels import ema, liquidity_levels
 
 RSI_PERIOD = 14
 DEFAULT_TIMEFRAME = "1H"
+MIN_VOLUME_RATIO = 1.5
+MIN_BREAKOUT_ATR = 0.15
 
 
-def evaluate(symbol, candles, ticker, timeframe=DEFAULT_TIMEFRAME):
-    # The final candle may still be forming; never score it.
-    candles = candles[:-1]
+def _closed(candles):
+    return candles[:-1] if candles else []
+
+
+def _confirm_15m(candles, side):
+    """Require the latest closed 15m candle to agree with the 1h setup."""
+    rows = _closed(candles)
+    if len(rows) < 25:
+        return False, "15m teyit verisi yetersiz"
+    closes = [float(x["close"]) for x in rows]
+    e20 = ema(closes, 20)
+    last = rows[-1]
+    previous = rows[-2]
+    if side == "LONG":
+        ok = closes[-1] > e20 and closes[-1] > closes[-2] and last["close"] > previous["high"]
+        return ok, "15m yükseliş teyidi" if ok else "15m yükseliş teyidi yok"
+    ok = closes[-1] < e20 and closes[-1] < closes[-2] and last["close"] < previous["low"]
+    return ok, "15m düşüş teyidi" if ok else "15m düşüş teyidi yok"
+
+
+def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_candles=None):
+    # Exclude the still-forming 1h candle from every indicator and trigger.
+    candles = _closed(candles)
     if len(candles) < 105:
         return None
     closes = [float(c["close"]) for c in candles]
+    highs = [float(c["high"]) for c in candles]
+    lows = [float(c["low"]) for c in candles]
     vols = [float(c["vol"]) for c in candles]
     last = closes[-1]
     change_1h = pct_change(closes[-2], last)
@@ -21,73 +45,106 @@ def evaluate(symbol, candles, ticker, timeframe=DEFAULT_TIMEFRAME):
     e20, e50, e100 = ema(closes, 20), ema(closes, 50), ema(closes, 100)
     levels = liquidity_levels(candles, last)
     support, resistance = levels["support"], levels["resistance"]
-
-    long_score, short_score = 0, 0
-    long_reasons, short_reasons = [], []
-    if e20 and e50 and e100 and last > e20 > e50 > e100:
-        long_score += 25
-        long_reasons.append("Fiyat EMA20/50/100 üzerinde; yükseliş dizilimi")
-    if e20 and e50 and e100 and last < e20 < e50 < e100:
-        short_score += 25
-        short_reasons.append("Fiyat EMA20/50/100 altında; düşüş dizilimi")
-    if change_24h > 1.5:
-        long_score += 15
-        long_reasons.append(f"24s değişim +{change_24h:.2f}%")
-    if change_24h < -1.5:
-        short_score += 15
-        short_reasons.append(f"24s değişim {change_24h:.2f}%")
-    if vol_ratio >= 1.5 and change_1h > 0:
-        long_score += 20
-        long_reasons.append(f"Yükseliş hacmi 20 mum ortalamasının {vol_ratio:.2f} katı")
-    if vol_ratio >= 1.5 and change_1h < 0:
-        short_score += 20
-        short_reasons.append(f"Düşüş hacmi 20 mum ortalamasının {vol_ratio:.2f} katı")
-    if r is not None and 52 <= r <= 68:
-        long_score += 15
-        long_reasons.append(f"RSI({RSI_PERIOD}) {r:.1f}: pozitif momentum")
-    if r is not None and 32 <= r <= 48:
-        short_score += 15
-        short_reasons.append(f"RSI({RSI_PERIOD}) {r:.1f}: negatif momentum")
-    if closes[-1] > candles[-2]["high"]:
-        long_score += 25
-        long_reasons.append("Tamamlanmış mum önceki mum tepesini kırdı")
-    if closes[-1] < candles[-2]["low"]:
-        short_score += 25
-        short_reasons.append("Tamamlanmış mum önceki mum dibini kırdı")
-
     atr_value = levels["atr"] or last * 0.01
+
+    # A meaningful breakout is a close beyond the previous 20 completed candles,
+    # not merely a close beyond the immediately preceding candle.
+    prior_high = max(highs[-21:-1])
+    prior_low = min(lows[-21:-1])
+    breakout_long = last > prior_high and (last - prior_high) >= MIN_BREAKOUT_ATR * atr_value
+    breakout_short = last < prior_low and (prior_low - last) >= MIN_BREAKOUT_ATR * atr_value
+    trend_long = bool(e20 and e50 and e100 and last > e20 > e50 > e100)
+    trend_short = bool(e20 and e50 and e100 and last < e20 < e50 < e100)
+    confirm_long, confirm_long_text = _confirm_15m(confirm_candles or [], "LONG")
+    confirm_short, confirm_short_text = _confirm_15m(confirm_candles or [], "SHORT")
+
     support_gap = ((last-support["price"])/last*100) if support else None
     resistance_gap = ((resistance["price"]-last)/last*100) if resistance else None
-    # Avoid chasing an exhausted move directly into the next opposing level.
-    if r is not None and r < 30:
-        short_score -= 20
-        short_reasons.append("RSI 30 altında: dipten SHORT kovalamak riskli")
+
+    # Hard gates: volume alone, trend alone or a daily percentage move is never a signal.
+    long_valid = (
+        trend_long and breakout_long and confirm_long
+        and vol_ratio >= MIN_VOLUME_RATIO
+        and r is not None and 50 <= r <= 70
+        and change_1h >= 0.35
+        and (resistance_gap is None or resistance_gap >= 0.8)
+    )
+    short_valid = (
+        trend_short and breakout_short and confirm_short
+        and vol_ratio >= MIN_VOLUME_RATIO
+        and r is not None and 30 <= r <= 50
+        and change_1h <= -0.35
+        and (support_gap is None or support_gap >= 0.8)
+    )
+
+    long_score = 0
+    short_score = 0
+    long_reasons = []
+    short_reasons = []
+    if trend_long:
+        long_score += 25
+        long_reasons.append("EMA20 > EMA50 > EMA100 ve fiyat EMA20 üzerinde")
+    if trend_short:
+        short_score += 25
+        short_reasons.append("EMA20 < EMA50 < EMA100 ve fiyat EMA20 altında")
+    if vol_ratio >= MIN_VOLUME_RATIO:
+        if change_1h > 0:
+            long_score += 20
+            long_reasons.append(f"Yükseliş hacmi 20 mum ortalamasının {vol_ratio:.2f} katı")
+        elif change_1h < 0:
+            short_score += 20
+            short_reasons.append(f"Düşüş hacmi 20 mum ortalamasının {vol_ratio:.2f} katı")
+    if breakout_long:
+        long_score += 25
+        long_reasons.append("20 mumluk direnç üzerinde ATR teyitli kapanış")
+    if breakout_short:
+        short_score += 25
+        short_reasons.append("20 mumluk destek altında ATR teyitli kapanış")
+    if r is not None and 50 <= r <= 70:
+        long_score += 15
+        long_reasons.append(f"RSI(14) {r:.1f}: sağlıklı pozitif momentum")
+    if r is not None and 30 <= r <= 50:
+        short_score += 15
+        short_reasons.append(f"RSI(14) {r:.1f}: negatif momentum")
+    if confirm_long:
+        long_score += 15
+        long_reasons.append(confirm_long_text)
+    if confirm_short:
+        short_score += 15
+        short_reasons.append(confirm_short_text)
+
+    # Penalize late entries and nearby opposing liquidity.
     if r is not None and r > 70:
         long_score -= 20
-        long_reasons.append("RSI 70 üzerinde: tepeden LONG kovalamak riskli")
-    if support_gap is not None and support_gap < 0.8:
+        long_reasons.append("RSI 70 üzerinde: geç LONG riski")
+    if r is not None and r < 30:
         short_score -= 20
-        short_reasons.append(f"Yakın destek {support['price']:.8g} ({support_gap:.2f}%): SHORT alanı dar")
+        short_reasons.append("RSI 30 altında: geç SHORT riski")
     if resistance_gap is not None and resistance_gap < 0.8:
         long_score -= 20
-        long_reasons.append(f"Yakın direnç {resistance['price']:.8g} ({resistance_gap:.2f}%): LONG alanı dar")
+        long_reasons.append(f"Yakın direnç {resistance['price']:.8g}: LONG alanı dar")
+    if support_gap is not None and support_gap < 0.8:
+        short_score -= 20
+        short_reasons.append(f"Yakın destek {support['price']:.8g}: SHORT alanı dar")
 
     long_score = max(0, min(100, long_score))
     short_score = max(0, min(100, short_score))
-    long_entry, short_entry = last, last
-    long_sl, short_sl = last - 1.5*atr_value, last + 1.5*atr_value
-    long_tp = resistance["price"] if resistance and resistance["price"] > last else last + 2.5*atr_value
-    short_tp = support["price"] if support and support["price"] < last else last - 2.5*atr_value
+    long_sl = min(last - 1.5 * atr_value, support["price"] - 0.15 * atr_value) if support else last - 1.5 * atr_value
+    short_sl = max(last + 1.5 * atr_value, resistance["price"] + 0.15 * atr_value) if resistance else last + 1.5 * atr_value
+    long_tp = resistance["price"] if resistance and resistance["price"] > last else last + 2.5 * atr_value
+    short_tp = support["price"] if support and support["price"] < last else last - 2.5 * atr_value
 
     return {
         "symbol": symbol, "price": last, "rsi": r,
         "rsi_period": RSI_PERIOD, "timeframe": timeframe,
         "volume_ratio": vol_ratio, "change_1h": change_1h,
         "change_24h": change_24h, "long_score": long_score,
-        "short_score": short_score, "long_reasons": long_reasons,
+        "short_score": short_score, "long_valid": long_valid,
+        "short_valid": short_valid, "long_reasons": long_reasons,
         "short_reasons": short_reasons, "levels": levels,
-        "long_entry": long_entry, "short_entry": short_entry,
+        "long_entry": last, "short_entry": last,
         "long_sl": long_sl, "short_sl": short_sl,
         "long_tp": long_tp, "short_tp": short_tp,
         "support_gap": support_gap, "resistance_gap": resistance_gap,
+        "atr": atr_value, "trigger_time": candles[-1].get("time"),
     }
