@@ -6,7 +6,7 @@ from app.config import REQUEST_TIMEOUT_SECONDS
 log = logging.getLogger(__name__)
 BYBIT_BASE = "https://api.bybit.com"
 BINANCE_BASE = "https://fapi.binance.com"
-MEXC_BASE = "https://api.mexc.com"
+MEXC_BASE = "https://contract.mexc.com"
 
 
 class MexcError(RuntimeError):
@@ -77,9 +77,10 @@ class MexcClient:
         return rows
 
     def _mexc_tickers(self):
-        data = self._json(MEXC_BASE, "/api/v1/contract/ticker")
-        if not isinstance(data, list):
-            raise MexcError("MEXC ticker formatı geçersiz.")
+        payload = self._json(MEXC_BASE, "/api/v1/contract/ticker")
+        data = payload.get("data") if isinstance(payload, dict) else None
+        if not isinstance(data, list) or not data:
+            raise MexcError("MEXC Futures ticker verisi boş veya hatalı.")
         return data
 
     def _mexc_contract_universe(self):
@@ -110,9 +111,9 @@ class MexcClient:
     def tickers(self):
         universe = self._mexc_contract_universe()
         providers = (
+            ("MEXC Futures", self._mexc_tickers),
             ("Bybit Linear", self._bybit_tickers),
             ("Binance USD-M Futures", self._binance_tickers),
-            ("MEXC Futures", self._mexc_tickers),
         )
         errors = []
         for name, fetch in providers:
