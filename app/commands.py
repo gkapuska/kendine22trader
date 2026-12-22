@@ -159,9 +159,9 @@ class Commands:
                             next_support_text = (f"{next_support['price']:.8g} ({next_support['label']})"
                                                  if next_support else "veride daha aşağı doğrulanmış destek yok")
                             answer += (
-                                f"Aşağı kırılım eşiği: {breakdown_text}\\n"
-                                f"Bu seviyenin altında 1H mum kapanışı gelirse düşüşün devamı teyit kazanır.\\n"
-                                f"Sonraki aşağı destek: {next_support_text}\\n"
+                                f"Aşağı kırılım eşiği: {breakdown_text}\n"
+                                f"Bu seviyenin altında 1H mum kapanışı gelirse düşüşün devamı teyit kazanır.\n"
+                                f"Sonraki aşağı destek: {next_support_text}\n"
                             )
                         # Append resistance and data provenance without bloating the response.
                         resistance_text = (f"{position['resistance']['price']:.8g} ({position['resistance']['label']})"
@@ -227,7 +227,7 @@ class Commands:
                 def run_requested_scan():
                     try:
                         summary = self.scanner.scan_once(side_filter=side)
-                        self.bot.send(f"🔎 {label} tamamlandı\\n{summary}\\n\\nSinyaller ilgili LONG/SHORT topic'lerine yönlendirilir.", topic_id)
+                        self.bot.send(f"🔎 {label} tamamlandı\n{summary}\n\nSinyaller ilgili LONG/SHORT topic'lerine yönlendirilir.", topic_id)
                     except Exception as exc:
                         self.bot.send(f"⚠️ {label} başarısız: {exc}", topic_id)
                 threading.Thread(target=run_requested_scan, daemon=True).start()
