@@ -136,6 +136,8 @@ class Commands:
                         else:
                             stop_context = "Giriş fiyatı civarında"
                         provider = getattr(self.scanner.exchange, "analysis_provider", "veri kaynağı bilinmiyor")
+                        support_text = (f"{position['support']['price']:.8g} ({position['support']['label']})"
+                                        if position["support"] else "bulunamadı")
                         answer = (
                             f"📍 {raw} — AÇIK {side} POZİSYON ANALİZİ\\n"
                             f"Giriş: {entry:.8g} | Son 15m kapanışı: {current:.8g} USDT\\n"
@@ -144,8 +146,7 @@ class Commands:
                             f"RSI 1H: {position['rsi']:.1f} | 1H değişim: {position['change_1h']:+.2f}% | Hacim: {position['volume_ratio']:.2f}x\\n\\n"
                             f"{stop_label}: {position['stop']:.8g}\\n{stop_context}\\n\\n"
                             f"Yapısal hedefler:\\n{target_text}\\n\\n"
-                            f"Yakın destek: {position['support']['price']:.8g} ({position['support']['label']})\\n" if position["support"] else
-                            f"Yakın destek: bulunamadı\\n"
+                            f"Yakın destek: {support_text}\\n"
                         )
                         # Append resistance and data provenance without bloating the response.
                         resistance_text = (f"{position['resistance']['price']:.8g} ({position['resistance']['label']})"
