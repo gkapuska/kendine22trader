@@ -1,10 +1,10 @@
 import threading
 from app import config
-from app.analysis.scoring import evaluate
+from app.analysis.scoring import evaluate, analyze_open_position
 from app.analysis.indicators import rsi
 
 HELP = """📡 KENDİNE22 TRADER — KOMUTLAR
-/analiz BTC_USDT veya BTCUSDT.P
+/analiz BTC_USDT\n/analizshort MON_USDT 0.085\n/analizlong MON USDT 0.085
 /radar — yüksek skorlu adaylar
 /long — LONG adayları
 /short — SHORT adayları
@@ -90,7 +90,73 @@ class Commands:
                     f"\nMaksimum coin: {config.MAX_COINS}"
                     f"\nOtomatik sinyal: {'Açık' if config.AUTO_SIGNALS_ENABLED else 'Kapalı'}"
                 )
+            elif command in ("/analizshort", "/analizlong"):
+                side = "SHORT" if command == "/analizshort" else "LONG"
+                parts = args[0].upper().replace("/", "_").replace(".P", "").split() if args else []
+                if len(parts) == 2:
+                    symbol_part, entry_part = parts
+                elif len(parts) == 3 and parts[1] == "USDT":
+                    symbol_part, entry_part = parts[0] + "_USDT", parts[2]
+                else:
+                    symbol_part, entry_part = "", ""
+                try:
+                    entry = float(entry_part.replace(",", "."))
+                except (TypeError, ValueError):
+                    entry = 0
+                raw = symbol_part.replace("-", "_")
+                if raw.endswith("USDT") and not raw.endswith("_USDT"):
+                    raw = raw[:-4] + "_USDT"
+                elif raw and not raw.endswith("_USDT"):
+                    raw += "_USDT"
+                if not raw or entry <= 0:
+                    answer = f"Kullanım: {command} MON_USDT 0.085"
+                else:
+                    candles_1h = self.scanner.exchange.analysis_klines(raw, "Min60", 150)
+                    candles_15m = self.scanner.exchange.analysis_klines(raw, "Min15", 100)
+                    candles_4h = self.scanner.exchange.analysis_klines(raw, "Hour4", 120)
+                    result = evaluate(raw, candles_1h, {}, confirm_candles=candles_15m)
+                    if result is None:
+                        answer = f"⚠️ {raw}: yeterli 1H mum verisi yok; pozisyon analizi üretmedim."
+                    else:
+                        closed_15m = candles_15m[:-1]
+                        current = float(closed_15m[-1]["close"]) if closed_15m else result["price"]
+                        position = analyze_open_position(result, side, entry, candles_4h, current)
+                        targets = position["targets"]
+                        target_text = "\\n".join(
+                            f"TP{i}: {x['price']:.8g} ({x['label']}, {x['r_multiple']:.1f}R)"
+                            if x["r_multiple"] is not None else f"TP{i}: {x['price']:.8g} ({x['label']})"
+                            for i, x in enumerate(targets, 1)
+                        ) or "Aşağı/yukarı yönde doğrulanmış yeni pivot hedefi bulunamadı."
+                        pnl_label = "Açık kâr" if position["pnl_pct"] >= 0 else "Açık zarar"
+                        stop_label = "Stop seviyesi"
+                        if position["stop_vs_entry_pct"] > 0:
+                            stop_context = f"Girişe göre %{position['stop_vs_entry_pct']:.2f} kârı koruyacak tarafta"
+                        elif position["stop_vs_entry_pct"] < 0:
+                            stop_context = f"Girişe göre %{abs(position['stop_vs_entry_pct']):.2f} risk tarafında"
+                        else:
+                            stop_context = "Giriş fiyatı civarında"
+                        provider = getattr(self.scanner.exchange, "analysis_provider", "veri kaynağı bilinmiyor")
+                        answer = (
+                            f"📍 {raw} — AÇIK {side} POZİSYON ANALİZİ\\n"
+                            f"Giriş: {entry:.8g} | Son 15m kapanışı: {current:.8g} USDT\\n"
+                            f"{pnl_label}: %{position['pnl_pct']:+.2f} (kaldıraç/komisyon hariç)\\n"
+                            f"Momentum: {position['momentum']}\\n"
+                            f"RSI 1H: {position['rsi']:.1f} | 1H değişim: {position['change_1h']:+.2f}% | Hacim: {position['volume_ratio']:.2f}x\\n\\n"
+                            f"{stop_label}: {position['stop']:.8g}\\n{stop_context}\\n\\n"
+                            f"Yapısal hedefler:\\n{target_text}\\n\\n"
+                            f"Yakın destek: {position['support']['price']:.8g} ({position['support']['label']})\\n" if position["support"] else
+                            f"Yakın destek: bulunamadı\\n"
+                        )
+                        # Append resistance and data provenance without bloating the response.
+                        resistance_text = (f"{position['resistance']['price']:.8g} ({position['resistance']['label']})"
+                                           if position["resistance"] else "bulunamadı")
+                        answer += (
+                            f"Yakın direnç: {resistance_text}\\n"
+                            f"Veri: {provider} | 1H yapı + 15m son kapanış + 4H pivot\\n"
+                            "Stop/hedef seviyeleri teknik senaryodur; borsaya emir göndermez. Fiyat boşluğunda hedef uydurulmaz."
+                        )
             elif command == "/analiz":
+
                 if not args:
                     answer = "Kullanım: /analiz MON_USDT"
                 else:
