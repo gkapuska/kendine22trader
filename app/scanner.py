@@ -6,11 +6,11 @@ from app.utils.state import allowed_signal
 
 log = logging.getLogger(__name__)
 SCAN_TIMEFRAME = "1H"
-MIN_SIGNAL_SCORE = 70
+MIN_SIGNAL_SCORE = 60
 MAX_SIGNALS_PER_SCAN = 3
-SCAN_UNIVERSE_LIMIT = min(config.MAX_COINS, 60)
-MIN_TURNOVER_USDT = max(300_000, config.MIN_TURNOVER_USDT * 0.15)
-MAX_TURNOVER_USDT = 35_000_000
+SCAN_UNIVERSE_LIMIT = min(config.MAX_COINS, 90)
+MIN_TURNOVER_USDT = max(200_000, config.MIN_TURNOVER_USDT * 0.10)
+MAX_TURNOVER_USDT = 60_000_000
 MEGACAP_SYMBOLS = {
     "BTC_USDT", "ETH_USDT", "SOL_USDT", "DOGE_USDT", "XRP_USDT",
     "BNB_USDT", "TRX_USDT", "ADA_USDT", "LTC_USDT", "BCH_USDT",
@@ -39,21 +39,21 @@ class Scanner:
                 continue
             if not (MIN_TURNOVER_USDT <= turnover <= MAX_TURNOVER_USDT):
                 continue
-            if abs(move) > 18:
+            if abs(move) > 25:
                 continue
             eligible.append({"symbol": symbol, "turnover": turnover, "move": move, "move_abs": abs(move)})
         # Favor smaller/mid-cap contracts and controlled moves; raw turnover is not the ranking target.
         eligible.sort(key=lambda x: (
-            0 if 1.5 <= x["move_abs"] <= 12 else 1,
-            0 if 750_000 <= x["turnover"] <= 12_000_000 else 1,
-            abs(x["move_abs"] - 5.5),
-            abs(x["turnover"] - 3_000_000),
+            0 if 1.0 <= x["move_abs"] <= 20 else 1,
+            0 if 300_000 <= x["turnover"] <= 25_000_000 else 1,
+            abs(x["move_abs"] - 8.0),
+            abs(x["turnover"] - 5_000_000),
         ))
         return [(x["move_abs"], x["turnover"], x["symbol"], x["move"]) for x in eligible[:SCAN_UNIVERSE_LIMIT]]
     def scan_once(self, side_filter=None):
         tickers = self.exchange.tickers()
         candidates = self._universe(tickers)
-        log.info("Altcoin potansiyel tarama evreni: %s coin (mega-cap hariç, kontrollü hareket + orta ölçekli hacim).", len(candidates))
+        log.info("Altcoin potansiyel tarama evreni: %s coin (mega-cap hariç, genişletilmiş volatilite + işlem yapılabilir hacim).", len(candidates))
 
         signals = []
         analyzed = 0
