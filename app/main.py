@@ -1,7 +1,7 @@
 import logging, threading, time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from app import config
-from app.telegram_bot import TelegramBot
+from app.telegram_bot import TelegramBot, TelegramPollingConflict
 from app.scanner import Scanner
 from app.commands import Commands
 
@@ -49,6 +49,10 @@ def main():
     while True:
         try:
             bot.poll(commands.handle)
+        except TelegramPollingConflict:
+            # During a rolling deploy, the old poller must not reconnect after 409.
+            logging.warning("Telegram polling başka bir örneğe geçti; bu eski örnek kapanıyor.")
+            return
         except Exception:
             logging.exception("Telegram polling hatası")
             time.sleep(5)
