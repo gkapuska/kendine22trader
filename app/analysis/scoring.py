@@ -3,8 +3,8 @@ from app.analysis.levels import ema, liquidity_levels
 
 RSI_PERIOD = 14
 DEFAULT_TIMEFRAME = "1H"
-MIN_VOLUME_RATIO = 1.5
-MIN_BREAKOUT_ATR = 0.15
+MIN_VOLUME_RATIO = 1.25
+MIN_BREAKOUT_ATR = 0.10
 
 
 def _closed(candles):
@@ -21,10 +21,10 @@ def _confirm_15m(candles, side):
     last = rows[-1]
     previous = rows[-2]
     if side == "LONG":
-        ok = closes[-1] > e20 and closes[-1] > closes[-2] and last["close"] > previous["high"]
-        return ok, "15m yükseliş teyidi" if ok else "15m yükseliş teyidi yok"
-    ok = closes[-1] < e20 and closes[-1] < closes[-2] and last["close"] < previous["low"]
-    return ok, "15m düşüş teyidi" if ok else "15m düşüş teyidi yok"
+        ok = closes[-1] > e20 and closes[-1] > closes[-2] and float(last["close"]) > float(last["open"])
+        return ok, "15m pozitif momentum teyidi" if ok else "15m yükseliş teyidi yok"
+    ok = closes[-1] < e20 and closes[-1] < closes[-2] and float(last["close"]) < float(last["open"])
+    return ok, "15m negatif momentum teyidi" if ok else "15m düşüş teyidi yok"
 
 
 def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_candles=None):
@@ -62,19 +62,23 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
     resistance_gap = ((resistance["price"]-last)/last*100) if resistance else None
 
     # Hard gates: volume alone, trend alone or a daily percentage move is never a signal.
+    # Actionable signals need aligned 1h trend + 15m momentum. A fresh
+    # 20-candle breakout OR strong relative volume can validate continuation.
     long_valid = (
-        trend_long and breakout_long and confirm_long
+        trend_long and confirm_long
+        and (breakout_long or vol_ratio >= 1.8)
         and vol_ratio >= MIN_VOLUME_RATIO
-        and r is not None and 50 <= r <= 70
-        and change_1h >= 0.35
-        and (resistance_gap is None or resistance_gap >= 0.8)
+        and r is not None and 48 <= r <= 72
+        and change_1h >= 0.15
+        and (resistance_gap is None or resistance_gap >= 0.5)
     )
     short_valid = (
-        trend_short and breakout_short and confirm_short
+        trend_short and confirm_short
+        and (breakout_short or vol_ratio >= 1.8)
         and vol_ratio >= MIN_VOLUME_RATIO
-        and r is not None and 30 <= r <= 50
-        and change_1h <= -0.35
-        and (support_gap is None or support_gap >= 0.8)
+        and r is not None and 28 <= r <= 52
+        and change_1h <= -0.15
+        and (support_gap is None or support_gap >= 0.5)
     )
 
     long_score = 0
