@@ -88,7 +88,7 @@ def _double_top_risk(candles):
 
 def _pattern_scan(candles):
     """Closed-candle heuristic scan. Patterns are candidates until their boundary breaks."""
-    rows = _closed(candles)
+    rows = list(candles)
     if len(rows) < 35:
         return []
     hi = [float(c["high"]) for c in rows]
@@ -154,16 +154,16 @@ def _pattern_scan(candles):
     if len(cl) >= 20:
         pole_start, pole_end = cl[-13], cl[-7]
         pole_pct = (pole_end/pole_start-1)*100 if pole_start else 0
-        pause_range = (max(hi[-6:])-min(lo[-6:]))/abs(pole_end)*100 if pole_end else 999
+        pause_range = (max(hi[-7:-1])-min(lo[-7:-1]))/abs(pole_end)*100 if pole_end else 999
         avg_vol = sum(vol[-21:-1])/20 if len(vol) >= 21 else 0
         if pole_pct >= 5 and pause_range <= abs(pole_pct)*.65:
-            boundary = max(hi[-6:])
+            boundary = max(hi[-7:-1])
             done = last > boundary and (avg_vol == 0 or vol[-1] >= avg_vol*1.25)
             add("Boğa Bayrağı", "LONG devam", boundary,
                 "Üst bant kırıldı — hacim teyitli" if done else "Oluşuyor — kırılım bekleniyor",
                 f"Direk +%{pole_pct:.1f}; bayrak aralığı %{pause_range:.1f}; üst bant {boundary:.8g}.")
         elif pole_pct <= -5 and pause_range <= abs(pole_pct)*.65:
-            boundary = min(lo[-6:])
+            boundary = min(lo[-7:-1])
             done = last < boundary and (avg_vol == 0 or vol[-1] >= avg_vol*1.25)
             add("Ayı Bayrağı", "SHORT devam", boundary,
                 "Alt bant kırıldı — hacim teyitli" if done else "Oluşuyor — kırılım bekleniyor",
