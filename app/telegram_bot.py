@@ -5,6 +5,10 @@ from app import config
 log = logging.getLogger(__name__)
 
 
+class TelegramPollingConflict(RuntimeError):
+    pass
+
+
 class TelegramBot:
     def __init__(self):
         if not config.BOT_TOKEN:
@@ -35,6 +39,8 @@ class TelegramBot:
         if not response.ok or not payload.get("ok"):
             description = str(payload.get("description", "Bilinmeyen Telegram API hatası"))
             log.error("Telegram API hatası: HTTP %s — %s", response.status_code, description)
+            if method == "getUpdates" and response.status_code == 409 and "other getUpdates request" in description:
+                raise TelegramPollingConflict(description)
             raise RuntimeError(
                 f"Telegram API hatası (HTTP {response.status_code}): {description}"
             )
