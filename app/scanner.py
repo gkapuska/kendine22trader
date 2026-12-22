@@ -2,14 +2,12 @@ import time, logging
 from app import config
 from app.exchange.mexc_client import MexcClient
 from app.analysis.scoring import evaluate
-from app.analysis.accumulation import detect_accumulation
-from app.utils.state import allowed_signal
+from app.utils.state import allowed_signal, daily_signal_allowed, mark_daily_signal
 
 log = logging.getLogger(__name__)
 SCAN_TIMEFRAME = "1H"
 MIN_SIGNAL_SCORE = 70
-MAX_SIGNALS_PER_SCAN = 3
-MAX_EARLY_ALERTS_PER_SCAN = 2
+MAX_SIGNALS_PER_SCAN = 1
 SCAN_UNIVERSE_LIMIT = min(config.MAX_COINS, 60)
 MIN_TURNOVER_USDT = max(300_000, config.MIN_TURNOVER_USDT * 0.15)
 MAX_TURNOVER_USDT = 35_000_000
@@ -58,18 +56,10 @@ class Scanner:
         log.info("Altcoin potansiyel tarama evreni: %s coin (mega-cap hariç, kontrollü hareket + orta ölçekli hacim).", len(candidates))
 
         signals = []
-        early_alerts = []
         analyzed = 0
         for daily_move, turnover, symbol, _ in candidates:
             try:
                 candles_1h = self.exchange.analysis_klines(symbol, "Min60", 150)
-                accumulation = detect_accumulation(candles_1h)
-                if accumulation:
-                    early_alerts.append((accumulation["score"], symbol, accumulation))
-                if side_filter == "ACCUMULATION":
-                    analyzed += 1
-                    time.sleep(0.2)
-                    continue
 
                 candles_15m = self.exchange.analysis_klines(symbol, "Min15", 100)
                 result = evaluate(symbol, candles_1h, {}, timeframe=SCAN_TIMEFRAME,
@@ -85,36 +75,9 @@ class Scanner:
                 log.warning("%s taraması atlandı: %s", symbol, exc)
             time.sleep(0.2)
 
-        early_alerts.sort(key=lambda item: item[0], reverse=True)
-        early_sent = 0
-        if side_filter in (None, "ACCUMULATION"):
-            for score, symbol, setup in early_alerts:
-                if early_sent >= MAX_EARLY_ALERTS_PER_SCAN:
-                    break
-                clean = symbol.replace("_", "")
-                if not allowed_signal(f"A:{clean}", price=setup["price"], atr=setup["price"] * 0.025):
-                    continue
-                reasons = "\n".join("• " + x for x in setup["reasons"])
-                rsi_text = f"{setup['rsi']:.1f}" if setup["rsi"] is not None else "veri yok"
-                message = (
-                    f"🟡 ERKEN UYARI — AKÜMÜLASYON ADAYI {clean}\n"
-                    f"Ön hazırlık skoru: {score}/100 (başarı olasılığı değildir)\n"
-                    f"Fiyat: {setup['price']:.8g} USDT | İzlenen taban: {setup['support']:.8g}\n"
-                    f"24 saatlik bant: %{setup['range_pct']:.1f} | Hacim ivmesi: {setup['volume_trend']:.2f}x\n"
-                    f"RSI 1H: {rsi_text}\n\n"
-                    f"Bulgu: \n{reasons}\n\n"
-                    "Bu bir LONG emri/sinyali değildir. İzleme adayıdır; direnç üstü 1H kapanış ve hacim teyidi beklenmelidir."
-                )
-                try:
-                    self.bot.send(message, config.LONG_TOPIC_ID)
-                    early_sent += 1
-                    time.sleep(2)
-                except Exception as exc:
-                    log.warning("%s erken uyarısı Telegram'a gönderilemedi: %s", symbol, exc)
-
         signals.sort(key=lambda item: item[0], reverse=True)
         sent = 0
-        if side_filter != "ACCUMULATION":
+        if side_filter != "ACCUMULATION" and daily_signal_allowed():
             for score, symbol, side, result in signals:
                 if sent >= MAX_SIGNALS_PER_SCAN:
                     break
@@ -124,17 +87,20 @@ class Scanner:
                 topic = config.LONG_TOPIC_ID if side == "LONG" else config.SHORT_TOPIC_ID
                 try:
                     self.bot.send(self.format_signal(result, side), topic)
+                    mark_daily_signal()
                     sent += 1
                     time.sleep(3.2)
                 except Exception as exc:
                     log.warning("%s %s Telegram'a gönderilemedi: %s", symbol, side, exc)
+        elif side_filter != "ACCUMULATION" and not daily_signal_allowed():
+            log.info("Günlük sinyal limiti dolu; yeni otomatik sinyal gönderilmedi.")
         summary = (
             f"Veri kaynağı: {self.exchange.provider or 'bilinmiyor'}\n"
             f"İncelenen: {analyzed}/{len(candidates)} sözleşme\n"
-            f"Akümülasyon adayı: {len(early_alerts)} (gönderilen {early_sent})\n"
-            f"Teyitli aday: {len(signals)} (gönderilen {sent})"
+            f"Teyitli aday: {len(signals)} (gönderilen {sent})\n"
+            f"Günlük sinyal hakkı: {'kullanıldı' if not daily_signal_allowed() else 'kullanılabilir'}"
         )
-        log.info("Tarama tamamlandı: %s erken aday, %s teyitli aday, %s sinyal.", len(early_alerts), len(signals), sent)
+        log.info("Tarama tamamlandı: %s teyitli aday, %s sinyal.", len(signals), sent)
         return summary
 
     @staticmethod
