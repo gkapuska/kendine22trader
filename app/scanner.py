@@ -10,8 +10,15 @@ SCAN_TIMEFRAME = "1H"
 MIN_SIGNAL_SCORE = 70
 MAX_SIGNALS_PER_SCAN = 3
 MAX_EARLY_ALERTS_PER_SCAN = 2
-SCAN_UNIVERSE_LIMIT = min(config.MAX_COINS, 45)
-MIN_TURNOVER_USDT = max(500_000, config.MIN_TURNOVER_USDT * 0.35)
+SCAN_UNIVERSE_LIMIT = min(config.MAX_COINS, 60)
+MIN_TURNOVER_USDT = max(300_000, config.MIN_TURNOVER_USDT * 0.15)
+MAX_TURNOVER_USDT = 35_000_000
+MEGACAP_SYMBOLS = {
+    "BTC_USDT", "ETH_USDT", "SOL_USDT", "DOGE_USDT", "XRP_USDT",
+    "BNB_USDT", "TRX_USDT", "ADA_USDT", "LTC_USDT", "BCH_USDT",
+    "LINK_USDT", "AVAX_USDT", "DOT_USDT", "TON_USDT", "SUI_USDT",
+    "HYPE_USDT", "XLM_USDT", "ETC_USDT", "UNI_USDT", "NEAR_USDT",
+}
 
 
 class Scanner:
@@ -23,7 +30,7 @@ class Scanner:
         eligible = []
         for ticker in tickers:
             symbol = ticker.get("symbol", "")
-            if not symbol.endswith("_USDT"):
+            if not symbol.endswith("_USDT") or symbol in MEGACAP_SYMBOLS:
                 continue
             try:
                 turnover = float(ticker.get("amount24") or ticker.get("amount") or 0)
@@ -32,23 +39,23 @@ class Scanner:
                     move *= 100
             except (TypeError, ValueError):
                 continue
-            if turnover >= MIN_TURNOVER_USDT:
-                eligible.append((abs(move), turnover, symbol, move))
-        # Blend movers, liquid contracts and quiet/high-turnover contracts.
-        # This prevents the scanner from looking only at coins that already pumped.
-        movers = sorted(eligible, key=lambda x: (x[0], x[1]), reverse=True)[:20]
-        liquid = sorted(eligible, key=lambda x: x[1], reverse=True)[:20]
-        quiet = sorted((x for x in eligible if x[0] <= 10), key=lambda x: x[1], reverse=True)[:20]
-        merged = {x[2]: x for x in movers + liquid + quiet}
-        ranked = sorted(merged.values(), key=lambda x: (
-            0 if x[0] <= 10 else 1, -x[1], -x[0]
+            if not (MIN_TURNOVER_USDT <= turnover <= MAX_TURNOVER_USDT):
+                continue
+            if abs(move) > 18:
+                continue
+            eligible.append({"symbol": symbol, "turnover": turnover, "move": move, "move_abs": abs(move)})
+        # Favor smaller/mid-cap contracts and controlled moves; raw turnover is not the ranking target.
+        eligible.sort(key=lambda x: (
+            0 if 1.5 <= x["move_abs"] <= 12 else 1,
+            0 if 750_000 <= x["turnover"] <= 12_000_000 else 1,
+            abs(x["move_abs"] - 5.5),
+            abs(x["turnover"] - 3_000_000),
         ))
-        return ranked[:SCAN_UNIVERSE_LIMIT]
-
+        return [(x["move_abs"], x["turnover"], x["symbol"], x["move"]) for x in eligible[:SCAN_UNIVERSE_LIMIT]]
     def scan_once(self, side_filter=None):
         tickers = self.exchange.tickers()
         candidates = self._universe(tickers)
-        log.info("MEXC Futures karma tarama evreni: %s coin (hareketli + likit + yatay).", len(candidates))
+        log.info("Altcoin potansiyel tarama evreni: %s coin (mega-cap hariç, kontrollü hareket + orta ölçekli hacim).", len(candidates))
 
         signals = []
         early_alerts = []
