@@ -9,7 +9,7 @@ HELP = """📡 KENDİNE22 TRADER — KOMUTLAR
 /long — LONG adayları
 /short — SHORT adayları
 /map — RSI haritası ( /rsimap eski adıyla da çalışır )\n/rsimap — RSI haritası
-/hacim — hacim radar özeti
+/hacim — hacim radar özeti\n/akum — akümülasyon erken uyarı taraması
 /durum — bot durumu
 /yardim — komut listesi
 
@@ -221,9 +221,9 @@ class Commands:
                         )
             elif command in ("/map", "/rsimap"):
                 answer = self.build_rsi_map()
-            elif command in ("/radar", "/long", "/short", "/hacim"):
-                side = "LONG" if command == "/long" else "SHORT" if command == "/short" else None
-                label = ("LONG taraması" if side == "LONG" else "SHORT taraması" if side == "SHORT" else "Hacim radar taraması" if command == "/hacim" else "Genel radar taraması")
+            elif command in ("/radar", "/long", "/short", "/hacim", "/akum"):
+                side = "LONG" if command == "/long" else "SHORT" if command == "/short" else "ACCUMULATION" if command == "/akum" else None
+                label = ("LONG taraması" if side == "LONG" else "SHORT taraması" if side == "SHORT" else "Akümülasyon erken uyarı taraması" if command == "/akum" else "Hacim radar taraması" if command == "/hacim" else "Genel radar taraması")
                 def run_requested_scan():
                     try:
                         summary = self.scanner.scan_once(side_filter=side)
