@@ -6,7 +6,7 @@ from app.utils.state import allowed_signal
 
 log = logging.getLogger(__name__)
 SCAN_TIMEFRAME = "1H"
-MIN_SIGNAL_SCORE = 85
+MIN_SIGNAL_SCORE = 70
 MAX_SIGNALS_PER_SCAN = 3
 SCAN_UNIVERSE_LIMIT = min(config.MAX_COINS, 30)
 MIN_TURNOVER_USDT = max(750_000, config.MIN_TURNOVER_USDT * 0.5)
