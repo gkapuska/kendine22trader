@@ -227,8 +227,8 @@ def analyze_open_position(result, side, entry, candles_4h=None, current_price=No
     four_hour = liquidity_levels(_closed(candles_4h or []), current) if candles_4h else {
         "levels_below": [], "levels_above": [], "support": None, "resistance": None
     }
-    below = list(one_hour.get("levels_below", [])) + list(four_hour.get("levels_below", []))
-    above = list(one_hour.get("levels_above", [])) + list(four_hour.get("levels_above", []))
+    below = list(one_hour.get("levels_below", [])) + [dict(x, label="4H " + x.get("label", "pivot")) for x in four_hour.get("levels_below", [])]
+    above = list(one_hour.get("levels_above", [])) + [dict(x, label="4H " + x.get("label", "pivot")) for x in four_hour.get("levels_above", [])]
 
     def unique_levels(items, descending=False):
         items = sorted((dict(x) for x in items if float(x.get("price", 0)) > 0),
