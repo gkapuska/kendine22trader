@@ -94,7 +94,16 @@ class Scanner:
         reasons = r["long_reasons"] if is_long else r["short_reasons"]
         entry = r["long_entry"] if is_long else r["short_entry"]
         stop = r["long_sl"] if is_long else r["short_sl"]
-        target = r["long_tp"] if is_long else r["short_tp"]
+        trade = r["long_trade"] if is_long else r["short_trade"]
+        targets = trade["targets"]
+        target_text = " | ".join(
+            f"TP{i}: {item['price']:.8g} ({item['r_multiple']:.1f}R, {item['label']})"
+            for i, item in enumerate(targets, 1)
+        ) or "Yapısal pivot hedefi yok"
+        target_text += "".join(
+            f" | TP{i}: Yok (pivot verisi yetersiz)"
+            for i in range(len(targets) + 1, 4)
+        )
         levels = r["levels"]
         support = levels["support"]
         resistance = levels["resistance"]
@@ -106,8 +115,8 @@ class Scanner:
             f"🚨 TEYİTLİ {side} — {r['symbol'].replace('_','')}\n"
             f"Teknik uyum skoru: {score}/100 (başarı yüzdesi değildir)\n"
             f"Referans giriş: {entry:.8g}\n"
-            f"Stop: {stop:.8g} (%{trade['risk_pct']:.1f} risk)\\n"
-            f"Hedefler: {target_text}\\n"
+            f"Stop: {stop:.8g} (%{trade['risk_pct']:.1f} risk)\n"
+            f"Hedefler: {target_text}\n"
             f"RSI(14) 1H: {rsi_text} | Hacim: {r['volume_ratio']:.2f}x\n"
             f"1H değişim: {r['change_1h']:+.2f}% | 24H: {r['change_24h']:+.2f}%\n\n"
             f"⬆️ Üst likidite/direnç adayları: {above}\n"
