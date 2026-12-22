@@ -48,7 +48,7 @@ def allowed_signal(key, price=None, atr=None):
 
 def daily_signal_allowed():
     state = _load()
-    day = time.strftime('%Y-%m-%d', time.gmtime())
+    day = time.strftime('%Y-%m-%d', time.gmtime(time.time() + 3 * 3600))
     return state.get('_daily_signal_day') != day
 
 
