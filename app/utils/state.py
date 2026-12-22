@@ -44,3 +44,22 @@ def allowed_signal(key, price=None, atr=None):
     except OSError:
         pass
     return True
+
+
+def daily_signal_allowed():
+    state = _load()
+    day = time.strftime('%Y-%m-%d', time.gmtime())
+    return state.get('_daily_signal_day') != day
+
+
+def mark_daily_signal():
+    state = _load()
+    state['_daily_signal_day'] = time.strftime('%Y-%m-%d', time.gmtime())
+    try:
+        folder = os.path.dirname(STATE_FILE)
+        if folder:
+            os.makedirs(folder, exist_ok=True)
+        with open(STATE_FILE, 'w', encoding='utf-8') as f:
+            json.dump(state, f)
+    except OSError:
+        pass
