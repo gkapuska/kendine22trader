@@ -40,6 +40,20 @@ class TelegramBot:
             )
         return payload.get("result")
 
+    def set_commands(self):
+        commands = [
+            {"command": "radar", "description": "Genel sinyal taraması"},
+            {"command": "long", "description": "LONG fırsat taraması"},
+            {"command": "short", "description": "SHORT fırsat taraması"},
+            {"command": "analiz", "description": "Coin teknik analizi"},
+            {"command": "analizlong", "description": "Açık LONG pozisyon analizi"},
+            {"command": "analizshort", "description": "Açık SHORT pozisyon analizi"},
+            {"command": "rsimap", "description": "RSI haritası"},
+            {"command": "durum", "description": "Bot durumu"},
+            {"command": "yardim", "description": "Komut listesi"},
+        ]
+        return self._request("setMyCommands", json={"commands": commands}, timeout=15)
+
     def send(self, text, topic_id=None):
         data = {
             "chat_id": config.CHAT_ID,
