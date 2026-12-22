@@ -22,8 +22,14 @@ class MexcClient:
         self.provider = None
         self._contracts_cache = None
         self._contracts_cache_at = 0
+        self._last_request_at = 0.0
 
     def _json(self, base, path, params=None):
+        # Keep public market-data requests below common shared-IP rate limits.
+        elapsed = time.monotonic() - self._last_request_at
+        if elapsed < 1.1:
+            time.sleep(1.1 - elapsed)
+        self._last_request_at = time.monotonic()
         try:
             response = self.session.get(
                 base + path, params=params, timeout=REQUEST_TIMEOUT_SECONDS
@@ -199,7 +205,7 @@ class MexcClient:
 
     def analysis_klines(self, symbol, interval="Min60", limit=150):
         """Manual analysis may fall back to another venue when MEXC blocks public requests."""
-        providers = (("MEXC Futures", self._mexc_klines), ("Bybit Linear", self._bybit_klines), ("Binance USD-M Futures", self._binance_klines))
+        providers = (("Bybit Linear", self._bybit_klines), ("Binance USD-M Futures", self._binance_klines), ("MEXC Futures", self._mexc_klines)) if self.provider and self.provider.startswith("Bybit") else (("MEXC Futures", self._mexc_klines), ("Bybit Linear", self._bybit_klines), ("Binance USD-M Futures", self._binance_klines))
         errors = []
         for name, fetch in providers:
             try:
