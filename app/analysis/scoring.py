@@ -51,6 +51,40 @@ def _confirm_15m(candles, side):
     return ok, "15m negatif momentum teyidi" if ok else "15m düşüş teyidi yok"
 
 
+
+def _double_top_risk(candles):
+    """Block LONG while a confirmed 15m double-top structure remains unresolved."""
+    rows = _closed(candles)
+    if len(rows) < 15:
+        return False, None
+    start = max(2, len(rows) - 36)
+    peaks = []
+    for i in range(start, len(rows) - 2):
+        high = float(rows[i]["high"])
+        if (high >= float(rows[i-1]["high"]) and high >= float(rows[i-2]["high"])
+                and high > float(rows[i+1]["high"]) and high > float(rows[i+2]["high"])):
+            peaks.append((i, high))
+    # Check the most recent meaningful pair; peaks must be separated by a visible reaction.
+    for a in range(len(peaks) - 1, 0, -1):
+        i2, h2 = peaks[a]
+        for b in range(a - 1, -1, -1):
+            i1, h1 = peaks[b]
+            distance = i2 - i1
+            if distance < 4 or distance > 24:
+                continue
+            if abs(h1 - h2) / max(h1, h2) > 0.008:
+                continue
+            neckline = min(float(x["low"]) for x in rows[i1+1:i2])
+            depth = (min(h1, h2) - neckline) / min(h1, h2) * 100
+            if depth < 1.0:
+                continue
+            current = float(rows[-1]["close"])
+            # Pattern remains active until a 15m close clears both tops by 0.2%.
+            if current <= max(h1, h2) * 1.002:
+                return True, {"top": max(h1, h2), "neckline": neckline, "depth_pct": depth}
+            break
+    return False, None
+
 def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_candles=None):
     # Exclude the still-forming 1h candle from every indicator and trigger.
     candles = _closed(candles)
@@ -81,6 +115,13 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
     trend_short = bool(e20 and e50 and e100 and last < e20 < e50 < e100)
     confirm_long, confirm_long_text = _confirm_15m(confirm_candles or [], "LONG")
     confirm_short, confirm_short_text = _confirm_15m(confirm_candles or [], "SHORT")
+    double_top, double_top_levels = _double_top_risk(confirm_candles or [])
+    if double_top:
+        confirm_long = False
+        confirm_long_text = (
+            f"15m ikili tepe riski: tepe {double_top_levels['top']:.8g}, "
+            f"boyun çizgisi {double_top_levels['neckline']:.8g}; tepe üstü kapanış bekleniyor"
+        )
 
     support_gap = ((last-support["price"])/last*100) if support else None
     resistance_gap = ((resistance["price"]-last)/last*100) if resistance else None
@@ -89,7 +130,8 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
     # Actionable signals need aligned 1h trend + 15m momentum. A fresh
     # 20-candle breakout OR strong relative volume can validate continuation.
     long_valid = (
-        trend_long and confirm_long
+        not double_top
+        and trend_long and confirm_long
         and (breakout_long or vol_ratio >= 1.8)
         and vol_ratio >= MIN_VOLUME_RATIO
         and r is not None and 48 <= r <= 72
