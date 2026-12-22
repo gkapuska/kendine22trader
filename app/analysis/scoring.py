@@ -297,4 +297,6 @@ def analyze_open_position(result, side, entry, candles_4h=None, current_price=No
         "rsi": result.get("rsi"), "change_1h": result.get("change_1h"),
         "volume_ratio": result.get("volume_ratio"),
         "support": one_hour.get("support"), "resistance": one_hour.get("resistance"),
+        "breakdown_support": (below[0] if side == "SHORT" and below else None),
+        "next_support": (below[1] if side == "SHORT" and len(below) > 1 else None),
     }
