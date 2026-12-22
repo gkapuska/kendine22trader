@@ -88,12 +88,13 @@ class Scanner:
                 if not allowed_signal(f"A:{clean}", price=setup["price"], atr=setup["price"] * 0.025):
                     continue
                 reasons = "\n".join("• " + x for x in setup["reasons"])
+                rsi_text = f"{setup['rsi']:.1f}" if setup["rsi"] is not None else "veri yok"
                 message = (
                     f"🟡 ERKEN UYARI — AKÜMÜLASYON ADAYI {clean}\n"
                     f"Ön hazırlık skoru: {score}/100 (başarı olasılığı değildir)\n"
                     f"Fiyat: {setup['price']:.8g} USDT | İzlenen taban: {setup['support']:.8g}\n"
                     f"24 saatlik bant: %{setup['range_pct']:.1f} | Hacim ivmesi: {setup['volume_trend']:.2f}x\n"
-                    f"RSI 1H: {setup['rsi']:.1f if setup['rsi'] is not None else 'veri yok'}\n\n"
+                    f"RSI 1H: {rsi_text}\n\n"
                     f"Bulgu: \n{reasons}\n\n"
                     "Bu bir LONG emri/sinyali değildir. İzleme adayıdır; direnç üstü 1H kapanış ve hacim teyidi beklenmelidir."
                 )
