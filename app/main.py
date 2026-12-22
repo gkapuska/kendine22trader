@@ -25,6 +25,11 @@ def health_server():
 
 def main():
     bot = TelegramBot()
+    try:
+        bot.set_commands()
+        logging.info("Telegram komut menüsü güncellendi.")
+    except Exception:
+        logging.exception("Telegram komut menüsü güncellenemedi")
     scanner = Scanner(bot)
     commands = Commands(bot, scanner)
     threading.Thread(target=health_server, daemon=True).start()
