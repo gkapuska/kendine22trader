@@ -9,7 +9,7 @@ SCAN_TIMEFRAME = "1H"
 MIN_SIGNAL_SCORE = 60
 MAX_SIGNALS_PER_SCAN = 3
 SCAN_UNIVERSE_LIMIT = min(config.MAX_COINS, 90)
-MIN_TURNOVER_USDT = max(200_000, config.MIN_TURNOVER_USDT * 0.10)
+MIN_TURNOVER_USDT = 50_000
 MAX_TURNOVER_USDT = 60_000_000
 MEGACAP_SYMBOLS = {
     "BTC_USDT", "ETH_USDT", "SOL_USDT", "DOGE_USDT", "XRP_USDT",
@@ -105,6 +105,17 @@ class Scanner:
             return "Bulunamadı"
         return f"{level['price']:.8g} ({level['label']})"
 
+
+    @staticmethod
+    def _pattern_text(patterns):
+        if not patterns:
+            return "Belirgin formasyon yok"
+        return "\\n".join(
+            f"• {p['name']} — {p['bias']} | Durum: {p['status']} | "
+            f"Boyun/çizgi: {p['level']:.8g} | Fiyat: {p['price']:.8g} | {p['detail']}"
+            for p in patterns[:4]
+        )
+
     @staticmethod
     def format_signal(r, side):
         score = r["long_score"] if side == "LONG" else r["short_score"]
@@ -134,6 +145,7 @@ class Scanner:
             f"Hedefler: {target_text}\n"
             f"RSI(14) 1H: {rsi_text} | Hacim: {r['volume_ratio']:.2f}x\n"
             f"1H değişim: {r['change_1h']:+.2f}% | 24H: {r['change_24h']:+.2f}%\n\n"
+            f"Formasyonlar (1H): {Scanner._pattern_text(r.get('patterns', []))}\n\n"
             f"⬆️ Üst likidite/direnç adayları: {above}\n"
             f"⬇️ Alt likidite/destek adayları: {below}\n"
             f"Yakın destek: {Scanner._level_text(levels['support'])}\n"
