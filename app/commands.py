@@ -151,6 +151,18 @@ class Commands:
                             f"Yapısal hedefler:\n{target_text}\n\n"
                             f"Yakın destek: {support_text}\n"
                         )
+                        if side == "SHORT":
+                            breakdown = position.get("breakdown_support")
+                            next_support = position.get("next_support")
+                            breakdown_text = (f"{breakdown['price']:.8g} ({breakdown['label']})"
+                                              if breakdown else "yakın aşağı destek verisi bulunamadı")
+                            next_support_text = (f"{next_support['price']:.8g} ({next_support['label']})"
+                                                 if next_support else "veride daha aşağı doğrulanmış destek yok")
+                            answer += (
+                                f"Aşağı kırılım eşiği: {breakdown_text}\\n"
+                                f"Bu seviyenin altında 1H mum kapanışı gelirse düşüşün devamı teyit kazanır.\\n"
+                                f"Sonraki aşağı destek: {next_support_text}\\n"
+                            )
                         # Append resistance and data provenance without bloating the response.
                         resistance_text = (f"{position['resistance']['price']:.8g} ({position['resistance']['label']})"
                                            if position["resistance"] else "bulunamadı")
