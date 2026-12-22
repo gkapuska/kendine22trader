@@ -2,12 +2,12 @@ import time, logging
 from app import config
 from app.exchange.mexc_client import MexcClient
 from app.analysis.scoring import evaluate
-from app.utils.state import allowed_signal, daily_signal_allowed, mark_daily_signal
+from app.utils.state import allowed_signal
 
 log = logging.getLogger(__name__)
 SCAN_TIMEFRAME = "1H"
 MIN_SIGNAL_SCORE = 70
-MAX_SIGNALS_PER_SCAN = 1
+MAX_SIGNALS_PER_SCAN = 3
 SCAN_UNIVERSE_LIMIT = min(config.MAX_COINS, 60)
 MIN_TURNOVER_USDT = max(300_000, config.MIN_TURNOVER_USDT * 0.15)
 MAX_TURNOVER_USDT = 35_000_000
@@ -77,7 +77,7 @@ class Scanner:
 
         signals.sort(key=lambda item: item[0], reverse=True)
         sent = 0
-        if side_filter != "ACCUMULATION" and daily_signal_allowed():
+        if side_filter != "ACCUMULATION":
             for score, symbol, side, result in signals:
                 if sent >= MAX_SIGNALS_PER_SCAN:
                     break
@@ -87,18 +87,14 @@ class Scanner:
                 topic = config.LONG_TOPIC_ID if side == "LONG" else config.SHORT_TOPIC_ID
                 try:
                     self.bot.send(self.format_signal(result, side), topic)
-                    mark_daily_signal()
                     sent += 1
                     time.sleep(3.2)
                 except Exception as exc:
-                    log.warning("%s %s Telegram'a gönderilemedi: %s", symbol, side, exc)
-        elif side_filter != "ACCUMULATION" and not daily_signal_allowed():
-            log.info("Günlük sinyal limiti dolu; yeni otomatik sinyal gönderilmedi.")
+                    log.warning("%s %s Telegram send failed: %s", symbol, side, exc)
         summary = (
             f"Veri kaynağı: {self.exchange.provider or 'bilinmiyor'}\n"
             f"İncelenen: {analyzed}/{len(candidates)} sözleşme\n"
-            f"Teyitli aday: {len(signals)} (gönderilen {sent})\n"
-            f"Günlük sinyal hakkı: {'kullanıldı' if not daily_signal_allowed() else 'kullanılabilir'}"
+            f"Teyitli aday: {len(signals)} (gönderilen {sent}; tarama başına üst sınır {MAX_SIGNALS_PER_SCAN})"
         )
         log.info("Tarama tamamlandı: %s teyitli aday, %s sinyal.", len(signals), sent)
         return summary
