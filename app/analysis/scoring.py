@@ -5,8 +5,8 @@ RSI_PERIOD = 14
 DEFAULT_TIMEFRAME = "1H"
 MIN_VOLUME_RATIO = 1.25
 MIN_BREAKOUT_ATR = 0.10
-MAX_STOP_DISTANCE_PCT = 8.0
-MIN_TP1_R_MULTIPLE = 1.5
+MAX_STOP_DISTANCE_PCT = 10.0
+MIN_TP1_R_MULTIPLE = 1.2
 
 
 def _pivot_trade_levels(side, entry, stop, levels):
@@ -107,12 +107,12 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
 
     # A meaningful breakout is a close beyond the previous 20 completed candles,
     # not merely a close beyond the immediately preceding candle.
-    prior_high = max(highs[-21:-1])
-    prior_low = min(lows[-21:-1])
+    prior_high = max(highs[-13:-1])
+    prior_low = min(lows[-13:-1])
     breakout_long = last > prior_high and (last - prior_high) >= MIN_BREAKOUT_ATR * atr_value
     breakout_short = last < prior_low and (prior_low - last) >= MIN_BREAKOUT_ATR * atr_value
-    trend_long = bool(e20 and e50 and e100 and last > e20 > e50 > e100)
-    trend_short = bool(e20 and e50 and e100 and last < e20 < e50 < e100)
+    trend_long = bool(e20 and e50 and last > e20 > e50)
+    trend_short = bool(e20 and e50 and last < e20 < e50)
     confirm_long, confirm_long_text = _confirm_15m(confirm_candles or [], "LONG")
     confirm_short, confirm_short_text = _confirm_15m(confirm_candles or [], "SHORT")
     double_top, double_top_levels = _double_top_risk(confirm_candles or [])
@@ -134,17 +134,17 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
         and trend_long and confirm_long
         and (breakout_long or vol_ratio >= 1.8)
         and vol_ratio >= MIN_VOLUME_RATIO
-        and r is not None and 48 <= r <= 72
-        and change_1h >= 0.15
-        and (resistance_gap is None or resistance_gap >= 0.5)
+        and r is not None and 45 <= r <= 78
+        and change_1h >= 0.05
+        and (resistance_gap is None or resistance_gap >= 0.25)
     )
     short_valid = (
         trend_short and confirm_short
         and (breakout_short or vol_ratio >= 1.8)
         and vol_ratio >= MIN_VOLUME_RATIO
-        and r is not None and 28 <= r <= 52
-        and change_1h <= -0.15
-        and (support_gap is None or support_gap >= 0.5)
+        and r is not None and 22 <= r <= 55
+        and change_1h <= -0.05
+        and (support_gap is None or support_gap >= 0.25)
     )
 
     long_score = 0
@@ -223,16 +223,16 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
     if short_diagnostic_risk: short_diagnostics.append(short_diagnostic_risk)
     if long_diagnostic_target: long_diagnostics.append(long_diagnostic_target)
     if short_diagnostic_target: short_diagnostics.append(short_diagnostic_target)
-    if not trend_long: long_diagnostics.append("1H EMA trendi tam yükseliş diziliminde değil")
-    if not trend_short: short_diagnostics.append("1H EMA trendi tam düşüş diziliminde değil")
-    if not breakout_long: long_diagnostics.append("Son 20 mumun tepesinin üzerinde ATR teyitli kırılım yok")
-    if not breakout_short: short_diagnostics.append("Son 20 mumun dibinin altında ATR teyitli kırılım yok")
+    if not trend_long: long_diagnostics.append("1H EMA20/EMA50 yükseliş dizilimi yok")
+    if not trend_short: short_diagnostics.append("1H EMA20/EMA50 düşüş dizilimi yok")
+    if not breakout_long: long_diagnostics.append("Son 12 mumun tepesinin üzerinde ATR teyitli kırılım yok")
+    if not breakout_short: short_diagnostics.append("Son 12 mumun dibinin altında ATR teyitli kırılım yok")
     if vol_ratio < MIN_VOLUME_RATIO:
         note = f"Hacim zayıf: {vol_ratio:.2f}x (gereken en az {MIN_VOLUME_RATIO:.1f}x)"
         long_diagnostics.append(note)
         short_diagnostics.append(note)
-    if r is None or not 48 <= r <= 72: long_diagnostics.append(f"LONG için RSI 48–72 aralığında değil (mevcut: {r:.1f})" if r is not None else "RSI hesaplanamadı")
-    if r is None or not 28 <= r <= 52: short_diagnostics.append(f"SHORT için RSI 28–52 aralığında değil (mevcut: {r:.1f})" if r is not None else "RSI hesaplanamadı")
+    if r is None or not 48 <= r <= 72: long_diagnostics.append(f"LONG için RSI 45–78 aralığında değil (mevcut: {r:.1f})" if r is not None else "RSI hesaplanamadı")
+    if r is None or not 28 <= r <= 52: short_diagnostics.append(f"SHORT için RSI 22–55 aralığında değil (mevcut: {r:.1f})" if r is not None else "RSI hesaplanamadı")
     if change_1h < 0.15: long_diagnostics.append(f"1H yükseliş momentumu yetersiz ({change_1h:+.2f}%)")
     if change_1h > -0.15: short_diagnostics.append(f"1H düşüş momentumu yetersiz ({change_1h:+.2f}%)")
     if not confirm_long: long_diagnostics.append(confirm_long_text)
