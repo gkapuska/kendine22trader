@@ -28,6 +28,24 @@ def _pivot_trade_levels(side, entry, stop, levels):
                         "r_multiple": reward / risk if risk else 0})
         if len(targets) == 3:
             break
+    # If structural pivots run out after TP1, extend the ladder with transparent
+    # risk-multiple projections. These are calculated objectives, not claimed pivots.
+    if targets and risk > 0:
+        for multiple in (3.0, 4.0):
+            price = entry - risk * multiple if side == "SHORT" else entry + risk * multiple
+            if side == "SHORT" and price >= targets[-1]["price"]:
+                continue
+            if side == "LONG" and price <= targets[-1]["price"]:
+                continue
+            if any(abs(price / item["price"] - 1) < 0.005 for item in targets):
+                continue
+            targets.append({
+                "price": price,
+                "label": f"{multiple:.0f}R hesaplanan hedef (pivot yok)",
+                "r_multiple": multiple,
+            })
+            if len(targets) == 3:
+                break
     return {"risk_pct": risk_pct, "targets": targets}
 
 
