@@ -113,7 +113,10 @@ class Commands:
                 else:
                     candles_1h = self.scanner.exchange.analysis_klines(raw, "Min60", 150)
                     candles_15m = self.scanner.exchange.analysis_klines(raw, "Min15", 100)
-                    candles_4h = self.scanner.exchange.analysis_klines(raw, "Hour4", 120)
+                    try:
+                        candles_4h = self.scanner.exchange.analysis_klines(raw, "Hour4", 120)
+                    except Exception:
+                        candles_4h = []
                     result = evaluate(raw, candles_1h, {}, confirm_candles=candles_15m)
                     if result is None:
                         answer = f"⚠️ {raw}: yeterli 1H mum verisi yok; pozisyon analizi üretmedim."
