@@ -2,14 +2,16 @@ import time, logging
 from app import config
 from app.exchange.mexc_client import MexcClient
 from app.analysis.scoring import evaluate
+from app.analysis.accumulation import detect_accumulation
 from app.utils.state import allowed_signal
 
 log = logging.getLogger(__name__)
 SCAN_TIMEFRAME = "1H"
 MIN_SIGNAL_SCORE = 70
 MAX_SIGNALS_PER_SCAN = 3
-SCAN_UNIVERSE_LIMIT = min(config.MAX_COINS, 30)
-MIN_TURNOVER_USDT = max(750_000, config.MIN_TURNOVER_USDT * 0.5)
+MAX_EARLY_ALERTS_PER_SCAN = 2
+SCAN_UNIVERSE_LIMIT = min(config.MAX_COINS, 45)
+MIN_TURNOVER_USDT = max(500_000, config.MIN_TURNOVER_USDT * 0.35)
 
 
 class Scanner:
@@ -17,37 +19,51 @@ class Scanner:
         self.bot = bot
         self.exchange = MexcClient()
 
-    def scan_once(self, side_filter=None):
-        # The eligible universe is MEXC Futures only. Other exchanges supply
-        # fallback quotes/candles, never the list of eligible contracts.
-        tickers = self.exchange.tickers()
-        candidates = []
-        for t in tickers:
-            symbol = t.get("symbol", "")
+    def _universe(self, tickers):
+        eligible = []
+        for ticker in tickers:
+            symbol = ticker.get("symbol", "")
             if not symbol.endswith("_USDT"):
                 continue
             try:
-                turnover = float(t.get("amount24") or t.get("amount") or 0)
-                daily_change = float(t.get("riseFallRate") or 0)
-                # Bybit fallback is a fraction; Binance fallback is already %.
-                if abs(daily_change) <= 1:
-                    daily_change *= 100
+                turnover = float(ticker.get("amount24") or ticker.get("amount") or 0)
+                move = float(ticker.get("riseFallRate") or 0)
+                if abs(move) <= 1:
+                    move *= 100
             except (TypeError, ValueError):
                 continue
-            if turnover < MIN_TURNOVER_USDT:
-                continue
-            # Rank by movement/volatility, not by turnover. Turnover is only
-            # a minimum tradability filter so sleepy mega-caps don't dominate.
-            candidates.append((abs(daily_change), turnover, symbol))
-        candidates.sort(key=lambda x: (x[0], x[1]), reverse=True)
-        candidates = candidates[:SCAN_UNIVERSE_LIMIT]
-        log.info("MEXC Futures hareketlilik taraması: %s coin (hacim sıralaması kullanılmıyor).", len(candidates))
+            if turnover >= MIN_TURNOVER_USDT:
+                eligible.append((abs(move), turnover, symbol, move))
+        # Blend movers, liquid contracts and quiet/high-turnover contracts.
+        # This prevents the scanner from looking only at coins that already pumped.
+        movers = sorted(eligible, key=lambda x: (x[0], x[1]), reverse=True)[:20]
+        liquid = sorted(eligible, key=lambda x: x[1], reverse=True)[:20]
+        quiet = sorted((x for x in eligible if x[0] <= 10), key=lambda x: x[1], reverse=True)[:20]
+        merged = {x[2]: x for x in movers + liquid + quiet}
+        ranked = sorted(merged.values(), key=lambda x: (
+            0 if x[0] <= 10 else 1, x[1], x[0]
+        ), reverse=True)
+        return ranked[:SCAN_UNIVERSE_LIMIT]
+
+    def scan_once(self, side_filter=None):
+        tickers = self.exchange.tickers()
+        candidates = self._universe(tickers)
+        log.info("MEXC Futures karma tarama evreni: %s coin (hareketli + likit + yatay).", len(candidates))
 
         signals = []
+        early_alerts = []
         analyzed = 0
-        for daily_move, turnover, symbol in candidates:
+        for daily_move, turnover, symbol, _ in candidates:
             try:
                 candles_1h = self.exchange.analysis_klines(symbol, "Min60", 150)
+                accumulation = detect_accumulation(candles_1h)
+                if accumulation:
+                    early_alerts.append((accumulation["score"], symbol, accumulation))
+                if side_filter == "ACCUMULATION":
+                    analyzed += 1
+                    time.sleep(0.2)
+                    continue
+
                 candles_15m = self.exchange.analysis_klines(symbol, "Min15", 100)
                 result = evaluate(symbol, candles_1h, {}, timeframe=SCAN_TIMEFRAME,
                                   confirm_candles=candles_15m)
@@ -60,25 +76,57 @@ class Scanner:
                     signals.append((result["short_score"], symbol, "SHORT", result))
             except Exception as exc:
                 log.warning("%s taraması atlandı: %s", symbol, exc)
-            time.sleep(0.5)
+            time.sleep(0.2)
+
+        early_alerts.sort(key=lambda item: item[0], reverse=True)
+        early_sent = 0
+        if side_filter in (None, "ACCUMULATION"):
+            for score, symbol, setup in early_alerts:
+                if early_sent >= MAX_EARLY_ALERTS_PER_SCAN:
+                    break
+                clean = symbol.replace("_", "")
+                if not allowed_signal(f"A:{clean}", price=setup["price"], atr=setup["price"] * 0.025):
+                    continue
+                reasons = "\n".join("• " + x for x in setup["reasons"])
+                message = (
+                    f"🟡 ERKEN UYARI — AKÜMÜLASYON ADAYI {clean}\n"
+                    f"Ön hazırlık skoru: {score}/100 (başarı olasılığı değildir)\n"
+                    f"Fiyat: {setup['price']:.8g} USDT | İzlenen taban: {setup['support']:.8g}\n"
+                    f"24 saatlik bant: %{setup['range_pct']:.1f} | Hacim ivmesi: {setup['volume_trend']:.2f}x\n"
+                    f"RSI 1H: {setup['rsi']:.1f if setup['rsi'] is not None else 'veri yok'}\n\n"
+                    f"Bulgu: \n{reasons}\n\n"
+                    "Bu bir LONG emri/sinyali değildir. İzleme adayıdır; direnç üstü 1H kapanış ve hacim teyidi beklenmelidir."
+                )
+                try:
+                    self.bot.send(message, config.LONG_TOPIC_ID)
+                    early_sent += 1
+                    time.sleep(2)
+                except Exception as exc:
+                    log.warning("%s erken uyarısı Telegram'a gönderilemedi: %s", symbol, exc)
 
         signals.sort(key=lambda item: item[0], reverse=True)
         sent = 0
-        for score, symbol, side, result in signals:
-            if sent >= MAX_SIGNALS_PER_SCAN:
-                break
-            clean = symbol.replace("_", "")
-            if not allowed_signal(f"{side[0]}:{clean}", price=result["price"], atr=result["atr"]):
-                continue
-            topic = config.LONG_TOPIC_ID if side == "LONG" else config.SHORT_TOPIC_ID
-            try:
-                self.bot.send(self.format_signal(result, side), topic)
-                sent += 1
-                time.sleep(3.2)
-            except Exception as exc:
-                log.warning("%s %s Telegram'a gönderilemedi: %s", symbol, side, exc)
-        summary = f"Tarama kaynağı: {self.exchange.provider or 'bilinmiyor'}\\nİncelenen: {analyzed}/{len(candidates)} sözleşme\\nTeyitli aday: {len(signals)}\\nGönderilen sinyal: {sent}"
-        log.info("Hareketlilik taraması tamamlandı: %s teyitli aday, %s sinyal gönderildi.", len(signals), sent)
+        if side_filter != "ACCUMULATION":
+            for score, symbol, side, result in signals:
+                if sent >= MAX_SIGNALS_PER_SCAN:
+                    break
+                clean = symbol.replace("_", "")
+                if not allowed_signal(f"{side[0]}:{clean}", price=result["price"], atr=result["atr"]):
+                    continue
+                topic = config.LONG_TOPIC_ID if side == "LONG" else config.SHORT_TOPIC_ID
+                try:
+                    self.bot.send(self.format_signal(result, side), topic)
+                    sent += 1
+                    time.sleep(3.2)
+                except Exception as exc:
+                    log.warning("%s %s Telegram'a gönderilemedi: %s", symbol, side, exc)
+        summary = (
+            f"Veri kaynağı: {self.exchange.provider or 'bilinmiyor'}\n"
+            f"İncelenen: {analyzed}/{len(candidates)} sözleşme\n"
+            f"Akümülasyon adayı: {len(early_alerts)} (gönderilen {early_sent})\n"
+            f"Teyitli aday: {len(signals)} (gönderilen {sent})"
+        )
+        log.info("Tarama tamamlandı: %s erken aday, %s teyitli aday, %s sinyal.", len(early_alerts), len(signals), sent)
         return summary
 
     @staticmethod
@@ -89,12 +137,11 @@ class Scanner:
 
     @staticmethod
     def format_signal(r, side):
-        is_long = side == "LONG"
-        score = r["long_score"] if is_long else r["short_score"]
-        reasons = r["long_reasons"] if is_long else r["short_reasons"]
-        entry = r["long_entry"] if is_long else r["short_entry"]
-        stop = r["long_sl"] if is_long else r["short_sl"]
-        trade = r["long_trade"] if is_long else r["short_trade"]
+        score = r["long_score"] if side == "LONG" else r["short_score"]
+        reasons = r["long_reasons"] if side == "LONG" else r["short_reasons"]
+        entry = r["long_entry"] if side == "LONG" else r["short_entry"]
+        stop = r["long_sl"] if side == "LONG" else r["short_sl"]
+        trade = r["long_trade"] if side == "LONG" else r["short_trade"]
         targets = trade["targets"]
         target_text = " | ".join(
             f"TP{i}: {item['price']:.8g} ({item['r_multiple']:.1f}R, {item['label']})"
@@ -105,8 +152,6 @@ class Scanner:
             for i in range(len(targets) + 1, 4)
         )
         levels = r["levels"]
-        support = levels["support"]
-        resistance = levels["resistance"]
         reason_text = "\n".join("• " + x for x in reasons)
         rsi_text = f"{r['rsi']:.1f}" if r["rsi"] is not None else "Veri yok"
         above = " | ".join(f"{x['price']:.8g} {x['label']}" for x in levels["levels_above"][:3]) or "Yok"
@@ -121,8 +166,8 @@ class Scanner:
             f"1H değişim: {r['change_1h']:+.2f}% | 24H: {r['change_24h']:+.2f}%\n\n"
             f"⬆️ Üst likidite/direnç adayları: {above}\n"
             f"⬇️ Alt likidite/destek adayları: {below}\n"
-            f"Yakın destek: {Scanner._level_text(support)}\n"
-            f"Yakın direnç: {Scanner._level_text(resistance)}\n\n"
+            f"Yakın destek: {Scanner._level_text(levels['support'])}\n"
+            f"Yakın direnç: {Scanner._level_text(levels['resistance'])}\n\n"
             f"Teyitler:\n{reason_text}\n\n"
             "Sinyal koşulları: 1H trend + 20 mum kırılımı + hacim + 15m teyit. "
             "Likidite seviyeleri teknik tahmindir; gerçek tasfiye emirleri değildir."
