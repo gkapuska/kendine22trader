@@ -214,3 +214,87 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
         "support_gap": support_gap, "resistance_gap": resistance_gap,
         "atr": atr_value, "trigger_time": candles[-1].get("time"),
     }
+
+
+def analyze_open_position(result, side, entry, candles_4h=None, current_price=None):
+    """Analyze an already-open position from its entry and current market structure."""
+    side = side.upper()
+    if side not in ("LONG", "SHORT") or entry <= 0:
+        raise ValueError("Yön LONG/SHORT ve giriş fiyatı pozitif olmalı.")
+
+    current = float(current_price or result["price"])
+    one_hour = result["levels"]
+    four_hour = liquidity_levels(_closed(candles_4h or []), current) if candles_4h else {
+        "levels_below": [], "levels_above": [], "support": None, "resistance": None
+    }
+    below = list(one_hour.get("levels_below", [])) + list(four_hour.get("levels_below", []))
+    above = list(one_hour.get("levels_above", [])) + list(four_hour.get("levels_above", []))
+
+    def unique_levels(items, descending=False):
+        items = sorted((dict(x) for x in items if float(x.get("price", 0)) > 0),
+                       key=lambda x: float(x["price"]), reverse=descending)
+        out = []
+        for item in items:
+            if not out or abs(float(item["price"]) / float(out[-1]["price"]) - 1) > 0.0035:
+                out.append(item)
+            elif "4H" not in out[-1].get("label", "") and "4H" in item.get("label", ""):
+                out[-1] = item
+        return out
+
+    below = unique_levels([dict(x, label=x.get("label", "1H")) for x in below], descending=True)
+    above = unique_levels([dict(x, label=x.get("label", "1H")) for x in above])
+    atr_value = float(result.get("atr") or current * 0.01)
+
+    if side == "SHORT":
+        opposing = next((x for x in above if float(x["price"]) > current), None)
+        structural_stop = max(current + 1.5 * atr_value,
+                              float(opposing["price"]) + 0.15 * atr_value if opposing else 0)
+        target_levels = [x for x in below if float(x["price"]) < current]
+        pnl_pct = (entry - current) / entry * 100
+        locked_pct = (entry - structural_stop) / entry * 100
+        score = result["short_score"]
+        weakening = result["change_1h"] > 0.15 or (result["rsi"] is not None and result["rsi"] > 55)
+    else:
+        opposing = next((x for x in reversed(below) if float(x["price"]) < current), None)
+        structural_stop = min(current - 1.5 * atr_value,
+                              float(opposing["price"]) - 0.15 * atr_value if opposing else current - 1.5 * atr_value)
+        target_levels = [x for x in above if float(x["price"]) > current]
+        pnl_pct = (current - entry) / entry * 100
+        locked_pct = (structural_stop - entry) / entry * 100
+        score = result["long_score"]
+        weakening = result["change_1h"] < -0.15 or (result["rsi"] is not None and result["rsi"] < 45)
+
+    targets = []
+    for level in target_levels:
+        price = float(level["price"])
+        if side == "SHORT" and price >= current:
+            continue
+        if side == "LONG" and price <= current:
+            continue
+        reward = entry - price if side == "SHORT" else price - entry
+        if reward <= 0:
+            continue
+        risk = abs(structural_stop - entry)
+        targets.append({"price": price, "label": level.get("label", "Pivot"),
+                        "r_multiple": reward / risk if risk else None})
+        if len(targets) == 3:
+            break
+
+    if weakening:
+        momentum = "⚠️ Zayıflama işareti var"
+    elif score >= 70:
+        momentum = "✅ Yön momentumu güçlü"
+    elif score >= 45:
+        momentum = "🟡 Yön momentumu orta"
+    else:
+        momentum = "⛔ Yön momentumu zayıf"
+
+    return {
+        "side": side, "entry": float(entry), "current": current,
+        "pnl_pct": pnl_pct, "stop": structural_stop,
+        "stop_vs_entry_pct": locked_pct, "targets": targets,
+        "momentum": momentum, "score": score,
+        "rsi": result.get("rsi"), "change_1h": result.get("change_1h"),
+        "volume_ratio": result.get("volume_ratio"),
+        "support": one_hour.get("support"), "resistance": one_hour.get("resistance"),
+    }
