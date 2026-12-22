@@ -115,7 +115,7 @@ class Scanner:
             f"🚨 TEYİTLİ {side} — {r['symbol'].replace('_','')}\n"
             f"Teknik uyum skoru: {score}/100 (başarı yüzdesi değildir)\n"
             f"Referans giriş: {entry:.8g}\n"
-            f"Stop: {stop:.8g} (%{trade['risk_pct']:.1f} risk)\n"
+            f"Stop: {stop:.8g} (stop mesafesi %{trade['risk_pct']:.1f})\n"
             f"Hedefler: {target_text}\n"
             f"RSI(14) 1H: {rsi_text} | Hacim: {r['volume_ratio']:.2f}x\n"
             f"1H değişim: {r['change_1h']:+.2f}% | 24H: {r['change_24h']:+.2f}%\n\n"
