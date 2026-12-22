@@ -122,7 +122,7 @@ class Commands:
                         current = float(closed_15m[-1]["close"]) if closed_15m else result["price"]
                         position = analyze_open_position(result, side, entry, candles_4h, current)
                         targets = position["targets"]
-                        target_text = "\\n".join(
+                        target_text = "\n".join(
                             f"TP{i}: {x['price']:.8g} ({x['label']}, {x['r_multiple']:.1f}R)"
                             if x["r_multiple"] is not None else f"TP{i}: {x['price']:.8g} ({x['label']})"
                             for i, x in enumerate(targets, 1)
@@ -139,21 +139,21 @@ class Commands:
                         support_text = (f"{position['support']['price']:.8g} ({position['support']['label']})"
                                         if position["support"] else "bulunamadı")
                         answer = (
-                            f"📍 {raw} — AÇIK {side} POZİSYON ANALİZİ\\n"
-                            f"Giriş: {entry:.8g} | Son 15m kapanışı: {current:.8g} USDT\\n"
-                            f"{pnl_label}: %{position['pnl_pct']:+.2f} (kaldıraç/komisyon hariç)\\n"
-                            f"Momentum: {position['momentum']}\\n"
-                            f"RSI 1H: {position['rsi']:.1f} | 1H değişim: {position['change_1h']:+.2f}% | Hacim: {position['volume_ratio']:.2f}x\\n\\n"
-                            f"{stop_label}: {position['stop']:.8g}\\n{stop_context}\\n\\n"
-                            f"Yapısal hedefler:\\n{target_text}\\n\\n"
-                            f"Yakın destek: {support_text}\\n"
+                            f"📍 {raw} — AÇIK {side} POZİSYON ANALİZİ\n"
+                            f"Giriş: {entry:.8g} | Son 15m kapanışı: {current:.8g} USDT\n"
+                            f"{pnl_label}: %{position['pnl_pct']:+.2f} (kaldıraç/komisyon hariç)\n"
+                            f"Momentum: {position['momentum']}\n"
+                            f"RSI 1H: {position['rsi']:.1f} | 1H değişim: {position['change_1h']:+.2f}% | Hacim: {position['volume_ratio']:.2f}x\n\n"
+                            f"{stop_label}: {position['stop']:.8g}\n{stop_context}\n\n"
+                            f"Yapısal hedefler:\n{target_text}\n\n"
+                            f"Yakın destek: {support_text}\n"
                         )
                         # Append resistance and data provenance without bloating the response.
                         resistance_text = (f"{position['resistance']['price']:.8g} ({position['resistance']['label']})"
                                            if position["resistance"] else "bulunamadı")
                         answer += (
-                            f"Yakın direnç: {resistance_text}\\n"
-                            f"Veri: {provider} | 1H yapı + 15m son kapanış + 4H pivot\\n"
+                            f"Yakın direnç: {resistance_text}\n"
+                            f"Veri: {provider} | 1H yapı + 15m son kapanış + 4H pivot\n"
                             "Stop/hedef seviyeleri teknik senaryodur; borsaya emir göndermez. Fiyat boşluğunda hedef uydurulmaz."
                         )
             elif command == "/analiz":
