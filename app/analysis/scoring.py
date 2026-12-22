@@ -85,6 +85,109 @@ def _double_top_risk(candles):
             break
     return False, None
 
+
+def _pattern_scan(candles):
+    """Closed-candle heuristic scan. Patterns are candidates until their boundary breaks."""
+    rows = _closed(candles)
+    if len(rows) < 35:
+        return []
+    hi = [float(c["high"]) for c in rows]
+    lo = [float(c["low"]) for c in rows]
+    cl = [float(c["close"]) for c in rows]
+    vol = [float(c.get("vol", 0) or 0) for c in rows]
+    last = cl[-1]
+    start = max(2, len(rows) - 55)
+    tops, bottoms = [], []
+    for i in range(start, len(rows)-2):
+        if hi[i] >= max(hi[i-2:i]) and hi[i] > max(hi[i+1:i+3]):
+            tops.append((i, hi[i]))
+        if lo[i] <= min(lo[i-2:i]) and lo[i] < min(lo[i+1:i+3]):
+            bottoms.append((i, lo[i]))
+    out = []
+    def add(name, bias, level, status, detail):
+        out.append({"name": name, "bias": bias, "level": level,
+                    "status": status, "price": last, "detail": detail})
+
+    for (i1,p1),(i2,p2) in zip(tops[-5:], tops[-4:]):
+        if 4 <= i2-i1 <= 30 and abs(p1-p2)/max(p1,p2) <= .012:
+            neck = min(lo[i1+1:i2])
+            depth = (min(p1,p2)-neck)/min(p1,p2)*100
+            if depth >= 1.2:
+                done = last < neck
+                add("İkili Tepe (Double Top)", "SHORT eğilimli", neck,
+                    "Boyun kırıldı — teyitli" if done else "Oluşuyor — teyitsiz",
+                    f"Tepeler {p1:.8g}/{p2:.8g}; boyun {neck:.8g}; derinlik %{depth:.1f}. " +
+                    ("Boyun altında kapanış var." if done else "Boyun altı kapanış bekleniyor."))
+    for (i1,p1),(i2,p2) in zip(bottoms[-5:], bottoms[-4:]):
+        if 4 <= i2-i1 <= 30 and abs(p1-p2)/max(p1,p2) <= .012:
+            neck = max(hi[i1+1:i2])
+            depth = (neck-max(p1,p2))/max(p1,p2)*100
+            if depth >= 1.2:
+                done = last > neck
+                add("İkili Dip (Double Bottom)", "LONG eğilimli", neck,
+                    "Boyun kırıldı — teyitli" if done else "Oluşuyor — teyitsiz",
+                    f"Dipler {p1:.8g}/{p2:.8g}; boyun {neck:.8g}; derinlik %{depth:.1f}. " +
+                    ("Boyun üstünde kapanış var." if done else "Boyun üstü kapanış bekleniyor."))
+
+    if len(tops) >= 3:
+        a,h,b = tops[-3:]
+        v1 = min(lo[a[0]+1:h[0]]) if h[0] > a[0]+1 else 0
+        v2 = min(lo[h[0]+1:b[0]]) if b[0] > h[0]+1 else 0
+        if a[0] < h[0] < b[0] and h[1] > max(a[1],b[1])*1.012 and abs(a[1]-b[1])/max(a[1],b[1]) <= .035 and v1 and v2:
+            neck = (v1+v2)/2
+            done = last < neck
+            add("Baş-Omuz (OBO)", "SHORT eğilimli", neck,
+                "Boyun kırıldı — teyitli" if done else "Oluşuyor — teyitsiz",
+                f"Omuzlar {a[1]:.8g}/{b[1]:.8g}; baş {h[1]:.8g}; boyun {neck:.8g}.")
+    if len(bottoms) >= 3:
+        a,h,b = bottoms[-3:]
+        v1 = max(hi[a[0]+1:h[0]]) if h[0] > a[0]+1 else 0
+        v2 = max(hi[h[0]+1:b[0]]) if b[0] > h[0]+1 else 0
+        if a[0] < h[0] < b[0] and h[1] < min(a[1],b[1])*.988 and abs(a[1]-b[1])/max(a[1],b[1]) <= .035 and v1 and v2:
+            neck = (v1+v2)/2
+            done = last > neck
+            add("Ters Baş-Omuz (TOBO)", "LONG eğilimli", neck,
+                "Boyun kırıldı — teyitli" if done else "Oluşuyor — teyitsiz",
+                f"Omuz dipleri {a[1]:.8g}/{b[1]:.8g}; baş {h[1]:.8g}; boyun {neck:.8g}.")
+
+    # Flags: impulse followed by a shallow 6-candle pause.
+    if len(cl) >= 20:
+        pole_start, pole_end = cl[-13], cl[-7]
+        pole_pct = (pole_end/pole_start-1)*100 if pole_start else 0
+        pause_range = (max(hi[-6:])-min(lo[-6:]))/abs(pole_end)*100 if pole_end else 999
+        avg_vol = sum(vol[-21:-1])/20 if len(vol) >= 21 else 0
+        if pole_pct >= 5 and pause_range <= abs(pole_pct)*.65:
+            boundary = max(hi[-6:])
+            done = last > boundary and (avg_vol == 0 or vol[-1] >= avg_vol*1.25)
+            add("Boğa Bayrağı", "LONG devam", boundary,
+                "Üst bant kırıldı — hacim teyitli" if done else "Oluşuyor — kırılım bekleniyor",
+                f"Direk +%{pole_pct:.1f}; bayrak aralığı %{pause_range:.1f}; üst bant {boundary:.8g}.")
+        elif pole_pct <= -5 and pause_range <= abs(pole_pct)*.65:
+            boundary = min(lo[-6:])
+            done = last < boundary and (avg_vol == 0 or vol[-1] >= avg_vol*1.25)
+            add("Ayı Bayrağı", "SHORT devam", boundary,
+                "Alt bant kırıldı — hacim teyitli" if done else "Oluşuyor — kırılım bekleniyor",
+                f"Direk %{pole_pct:.1f}; bayrak aralığı %{pause_range:.1f}; alt bant {boundary:.8g}.")
+
+    # Wedges: recent swing envelopes converge in the same direction.
+    if len(tops) >= 2 and len(bottoms) >= 2:
+        t1,t2 = tops[-2:]; b1,b2 = bottoms[-2:]
+        if t2[0] > t1[0] and b2[0] > b1[0]:
+            ts = (t2[1]-t1[1])/(t2[0]-t1[0])
+            bs = (b2[1]-b1[1])/(b2[0]-b1[0])
+            oldw, neww = t1[1]-b1[1], t2[1]-b2[1]
+            if oldw > 0 and 0 < neww < oldw*.75:
+                if ts > 0 and bs > ts:
+                    add("Yükselen Kama", "SHORT eğilimli", b2[1],
+                        "Alt çizgi kırıldı" if last < b2[1] else "Daralma — aşağı kırılım bekleniyor",
+                        f"Üst/alt eğim {ts:.8g}/{bs:.8g}; genişlik daralıyor.")
+                elif ts < 0 and bs < ts:
+                    add("Düşen Kama", "LONG eğilimli", t2[1],
+                        "Üst çizgi kırıldı" if last > t2[1] else "Daralma — yukarı kırılım bekleniyor",
+                        f"Üst/alt eğim {ts:.8g}/{bs:.8g}; genişlik daralıyor.")
+    return out[-6:]
+
+
 def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_candles=None):
     # Exclude the still-forming 1h candle from every indicator and trigger.
     candles = _closed(candles)
@@ -102,6 +205,7 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
     r = rsi(closes, RSI_PERIOD)
     e20, e50, e100 = ema(closes, 20), ema(closes, 50), ema(closes, 100)
     levels = liquidity_levels(candles, last)
+    patterns = _pattern_scan(candles)
     support, resistance = levels["support"], levels["resistance"]
     atr_value = levels["atr"] or last * 0.01
 
@@ -254,7 +358,7 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
         "long_tp": long_tp, "short_tp": short_tp,
         "long_trade": long_trade, "short_trade": short_trade,
         "support_gap": support_gap, "resistance_gap": resistance_gap,
-        "atr": atr_value, "trigger_time": candles[-1].get("time"),
+        "patterns": patterns, "atr": atr_value, "trigger_time": candles[-1].get("time"),
     }
 
 
