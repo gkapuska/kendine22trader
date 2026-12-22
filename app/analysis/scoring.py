@@ -5,6 +5,30 @@ RSI_PERIOD = 14
 DEFAULT_TIMEFRAME = "1H"
 MIN_VOLUME_RATIO = 1.25
 MIN_BREAKOUT_ATR = 0.10
+MAX_STOP_DISTANCE_PCT = 8.0
+MIN_TP1_R_MULTIPLE = 1.5
+
+
+def _pivot_trade_levels(side, entry, stop, levels):
+    """Build structural TP ladder from confirmed pivots; never invent support in a price void."""
+    risk = abs(stop - entry)
+    risk_pct = (risk / entry * 100) if entry > 0 else 999.0
+    candidates = levels.get("levels_below" if side == "SHORT" else "levels_above", [])
+    ordered = sorted((x for x in candidates if x.get("price", 0) > 0),
+                     key=lambda x: x["price"], reverse=(side == "SHORT"))
+    targets = []
+    for level in ordered:
+        price = float(level["price"])
+        reward = (entry - price) if side == "SHORT" else (price - entry)
+        if reward <= 0 or (risk > 0 and reward / risk < MIN_TP1_R_MULTIPLE):
+            continue
+        if targets and abs(price / targets[-1]["price"] - 1) < 0.005:
+            continue
+        targets.append({"price": price, "label": level.get("label", "Pivot"),
+                        "r_multiple": reward / risk if risk else 0})
+        if len(targets) == 3:
+            break
+    return {"risk_pct": risk_pct, "targets": targets}
 
 
 def _closed(candles):
@@ -136,11 +160,27 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
     long_sl = min(last - 1.5 * atr_value, support["price"] - 0.15 * atr_value) if support else last - 1.5 * atr_value
     short_sl = max(last + 1.5 * atr_value, resistance["price"] + 0.15 * atr_value) if resistance else last + 1.5 * atr_value
     long_tp = resistance["price"] if resistance and resistance["price"] > last else last + 2.5 * atr_value
-    short_tp = support["price"] if support and support["price"] < last else last - 2.5 * atr_value
+    short_tp = support["price"] if support and support["price"] < last else None
+    long_trade = _pivot_trade_levels("LONG", last, long_sl, levels)
+    short_trade = _pivot_trade_levels("SHORT", last, short_sl, levels)
+    long_valid = long_valid and long_trade["risk_pct"] <= MAX_STOP_DISTANCE_PCT and bool(long_trade["targets"])
+    short_valid = short_valid and short_trade["risk_pct"] <= MAX_STOP_DISTANCE_PCT and bool(short_trade["targets"])
+    long_diagnostic_risk = (f"Stop mesafesi çok geniş: %{long_trade['risk_pct']:.1f} (üst sınır %{MAX_STOP_DISTANCE_PCT:.0f})"
+                            if long_trade["risk_pct"] > MAX_STOP_DISTANCE_PCT else "")
+    short_diagnostic_risk = (f"Stop mesafesi çok geniş: %{short_trade['risk_pct']:.1f} (üst sınır %{MAX_STOP_DISTANCE_PCT:.0f})"
+                             if short_trade["risk_pct"] > MAX_STOP_DISTANCE_PCT else "")
+    long_diagnostic_target = (f"Yeterli risk/getiri oranına sahip pivot TP1 bulunamadı (en az {MIN_TP1_R_MULTIPLE:.1f}R)"
+                              if not long_trade["targets"] else "")
+    short_diagnostic_target = (f"Yeterli risk/getiri oranına sahip pivot TP1 bulunamadı (en az {MIN_TP1_R_MULTIPLE:.1f}R)"
+                               if not short_trade["targets"] else "")
 
     # Explain every missing gate; a zero signal score must never look like an empty analysis.
     long_diagnostics = []
     short_diagnostics = []
+    if long_diagnostic_risk: long_diagnostics.append(long_diagnostic_risk)
+    if short_diagnostic_risk: short_diagnostics.append(short_diagnostic_risk)
+    if long_diagnostic_target: long_diagnostics.append(long_diagnostic_target)
+    if short_diagnostic_target: short_diagnostics.append(short_diagnostic_target)
     if not trend_long: long_diagnostics.append("1H EMA trendi tam yükseliş diziliminde değil")
     if not trend_short: short_diagnostics.append("1H EMA trendi tam düşüş diziliminde değil")
     if not breakout_long: long_diagnostics.append("Son 20 mumun tepesinin üzerinde ATR teyitli kırılım yok")
@@ -170,6 +210,7 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
         "long_entry": last, "short_entry": last,
         "long_sl": long_sl, "short_sl": short_sl,
         "long_tp": long_tp, "short_tp": short_tp,
+        "long_trade": long_trade, "short_trade": short_trade,
         "support_gap": support_gap, "resistance_gap": resistance_gap,
         "atr": atr_value, "trigger_time": candles[-1].get("time"),
     }
