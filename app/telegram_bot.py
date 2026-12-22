@@ -54,7 +54,9 @@ class TelegramBot:
             {"command": "analiz", "description": "Coin teknik analizi"},
             {"command": "analizlong", "description": "Açık LONG pozisyon analizi"},
             {"command": "analizshort", "description": "Açık SHORT pozisyon analizi"},
-            {"command": "rsimap", "description": "RSI haritası"},
+            {"command": "map", "description": "RSI haritası"},
+            {"command": "rsimap", "description": "RSI haritası (eski komut) "},
+            {"command": "hacim", "description": "Hacim radar özeti"},
             {"command": "durum", "description": "Bot durumu"},
             {"command": "yardim", "description": "Komut listesi"},
         ]
