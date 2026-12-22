@@ -8,7 +8,7 @@ HELP = """📡 KENDİNE22 TRADER — KOMUTLAR
 /radar — yüksek skorlu adaylar
 /long — LONG adayları
 /short — SHORT adayları
-/rsimap — izlenen coinlerin RSI özeti
+/map — RSI haritası ( /rsimap eski adıyla da çalışır )\n/rsimap — RSI haritası
 /hacim — hacim radar özeti
 /durum — bot durumu
 /yardim — komut listesi
@@ -219,11 +219,11 @@ class Commands:
                             f"SHORT teknik stop tahmini: {result['short_sl']:.8g} | hedef tahmini: {result['short_tp']:.8g}\n\n"
                             "Skor başarı olasılığı değildir. Stop/hedef teknik tahmindir; açık pozisyon giriş fiyatını bilmez."
                         )
-            elif command == "/rsimap":
+            elif command in ("/map", "/rsimap"):
                 answer = self.build_rsi_map()
             elif command in ("/radar", "/long", "/short", "/hacim"):
                 side = "LONG" if command == "/long" else "SHORT" if command == "/short" else None
-                label = "LONG taraması" if side == "LONG" else "SHORT taraması" if side == "SHORT" else "Genel radar taraması"
+                label = ("LONG taraması" if side == "LONG" else "SHORT taraması" if side == "SHORT" else "Hacim radar taraması" if command == "/hacim" else "Genel radar taraması")
                 def run_requested_scan():
                     try:
                         summary = self.scanner.scan_once(side_filter=side)
