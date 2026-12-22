@@ -255,7 +255,7 @@ def analyze_open_position(result, side, entry, candles_4h=None, current_price=No
         score = result["short_score"]
         weakening = result["change_1h"] > 0.15 or (result["rsi"] is not None and result["rsi"] > 55)
     else:
-        opposing = next((x for x in reversed(below) if float(x["price"]) < current), None)
+        opposing = next((x for x in below if float(x["price"]) < current), None)
         structural_stop = min(current - 1.5 * atr_value,
                               float(opposing["price"]) - 0.15 * atr_value if opposing else current - 1.5 * atr_value)
         target_levels = [x for x in above if float(x["price"]) > current]
