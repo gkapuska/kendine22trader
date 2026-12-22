@@ -41,8 +41,8 @@ class Scanner:
         quiet = sorted((x for x in eligible if x[0] <= 10), key=lambda x: x[1], reverse=True)[:20]
         merged = {x[2]: x for x in movers + liquid + quiet}
         ranked = sorted(merged.values(), key=lambda x: (
-            0 if x[0] <= 10 else 1, x[1], x[0]
-        ), reverse=True)
+            0 if x[0] <= 10 else 1, -x[1], -x[0]
+        ))
         return ranked[:SCAN_UNIVERSE_LIMIT]
 
     def scan_once(self, side_filter=None):
