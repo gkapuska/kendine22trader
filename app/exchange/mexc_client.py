@@ -6,7 +6,7 @@ from app.config import REQUEST_TIMEOUT_SECONDS
 log = logging.getLogger(__name__)
 BYBIT_BASE = "https://api.bybit.com"
 BINANCE_BASE = "https://fapi.binance.com"
-MEXC_BASE = "https://contract.mexc.com"
+MEXC_BASE = "https://api.mexc.com"
 
 
 class MexcError(RuntimeError):
@@ -93,7 +93,7 @@ class MexcClient:
         # MEXC's contract metadata is the source of truth for eligible symbols.
         if self._contracts_cache and time.time() - self._contracts_cache_at < 900:
             return self._contracts_cache
-        payload = self._json(MEXC_BASE, "/api/v1/contract/detail")
+        payload = self._json(MEXC_BASE, "/api/v1/contract/detail/country")
         data = payload.get("data") if isinstance(payload, dict) else None
         if isinstance(data, dict):
             data = [data]
