@@ -247,7 +247,19 @@ def _pattern_scan(candles):
                     add("Düşen Kama", "LONG eğilimli", t2[1],
                         "Üst çizgi kırıldı" if last > t2[1] else "Daralma — yukarı kırılım bekleniyor",
                         f"Üst/alt eğim {ts:.8g}/{bs:.8g}; genişlik daralıyor.")
-    return out[-6:]
+    # Adjacent swing pairs can describe the same double-top/bottom structure.
+    # Merge near-identical neckline detections so one chart does not print the
+    # same pattern several times with slightly different pivot combinations.
+    compact = []
+    for item in out:
+        if item["name"] in ("İkili Tepe (Double Top)", "İkili Dip (Double Bottom)"):
+            match = next((x for x in compact
+                          if x["name"] == item["name"]
+                          and abs(x["level"] - item["level"]) / max(x["level"], item["level"]) <= 0.03), None)
+            if match:
+                continue
+        compact.append(item)
+    return compact[-6:]
 
 
 def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_candles=None):
