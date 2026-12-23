@@ -246,6 +246,11 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
             f"15m ikili tepe riski: tepe {double_top_levels['top']:.8g}, "
             f"boyun çizgisi {double_top_levels['neckline']:.8g}; tepe üstü kapanış bekleniyor"
         )
+    # 1H opposing structures displayed in the alert must also veto the trade.
+    bearish_pattern_names = {"İkili Tepe (Double Top)", "Baş-Omuz (OBO)", "Yükselen Kama", "Ayı Bayrağı"}
+    bullish_pattern_names = {"İkili Dip (Double Bottom)", "Ters Baş-Omuz (TOBO)", "Düşen Kama", "Boğa Bayrağı"}
+    bearish_pattern_risk = next((p for p in patterns if p["name"] in bearish_pattern_names), None)
+    bullish_pattern_risk = next((p for p in patterns if p["name"] in bullish_pattern_names), None)
 
     support_gap = ((last-support["price"])/last*100) if support else None
     resistance_gap = ((resistance["price"]-last)/last*100) if resistance else None
@@ -260,6 +265,7 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
     )
     long_valid = (
         not double_top
+        and not bearish_pattern_risk
         and not long_overextended
         and trend_long and confirm_long
         and (breakout_long or vol_ratio >= 1.8)
@@ -269,7 +275,8 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
         and (resistance_gap is None or resistance_gap >= 0.25)
     )
     short_valid = (
-        trend_short and confirm_short
+        not bullish_pattern_risk
+        and trend_short and confirm_short
         and (breakout_short or vol_ratio >= 1.8)
         and vol_ratio >= MIN_VOLUME_RATIO
         and r is not None and 22 <= r <= 55
@@ -365,6 +372,14 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
     if r is None or not 28 <= r <= 52: short_diagnostics.append(f"SHORT için RSI 22–55 aralığında değil (mevcut: {r:.1f})" if r is not None else "RSI hesaplanamadı")
     if change_1h < 0.15: long_diagnostics.append(f"1H yükseliş momentumu yetersiz ({change_1h:+.2f}%)")
     if change_1h > -0.15: short_diagnostics.append(f"1H düşüş momentumu yetersiz ({change_1h:+.2f}%)")
+    if bearish_pattern_risk:
+        long_diagnostics.append(
+            f"1H karşı formasyon engeli: {bearish_pattern_risk['name']} — {bearish_pattern_risk['status']}"
+        )
+    if bullish_pattern_risk:
+        short_diagnostics.append(
+            f"1H karşı formasyon engeli: {bullish_pattern_risk['name']} — {bullish_pattern_risk['status']}"
+        )
     if long_overextended:
         long_diagnostics.append(
             f"Geç LONG engeli: RSI {r:.1f}, 24H değişim {change_24h:+.2f}% — yükselişi kovalamıyoruz"
