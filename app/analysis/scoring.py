@@ -104,6 +104,48 @@ def _double_top_risk(candles):
     return False, None
 
 
+def _continuation_setup(candles, side):
+    """Detect impulse -> controlled pullback -> resumed move on closed 1H candles."""
+    rows = _closed(candles)
+    if len(rows) < 30:
+        return False, "Devam yapısı için veri yetersiz"
+    close = [float(x["close"]) for x in rows]
+    high = [float(x["high"]) for x in rows]
+    low = [float(x["low"]) for x in rows]
+    vol = [float(x.get("vol", 0) or 0) for x in rows]
+    # Impulse leg is the 6-candle segment before a 3-candle pullback/resumption window.
+    impulse_start, impulse_end = close[-14], close[-8]
+    if impulse_start <= 0:
+        return False, "Geçersiz fiyat verisi"
+    impulse_pct = (impulse_end / impulse_start - 1) * 100
+    if side == "SHORT":
+        impulse_pct = -impulse_pct
+    if impulse_pct < 3.5:
+        return False, "Öncesinde yeterli yönlü impuls yok"
+    impulse_hi = max(high[-14:-7])
+    impulse_lo = min(low[-14:-7])
+    impulse_range = max(impulse_hi - impulse_lo, impulse_end * 0.001)
+    pull_hi = max(high[-7:-2])
+    pull_lo = min(low[-7:-2])
+    pull_range = max(pull_hi - pull_lo, 0)
+    # Pullback should give back no more than 55% of the impulse range.
+    if side == "LONG":
+        retrace = (impulse_hi - pull_lo) / impulse_range
+        resumed = close[-1] > max(high[-4:-1])
+    else:
+        retrace = (pull_hi - impulse_lo) / impulse_range
+        resumed = close[-1] < min(low[-4:-1])
+    if retrace > 0.55:
+        return False, f"Düzeltme derin (%{retrace*100:.0f} geri alma)"
+    pull_vol = sum(vol[-7:-2]) / 5
+    resume_vol = vol[-1]
+    if pull_vol > 0 and resume_vol < pull_vol * 1.10:
+        return False, "Düzeltme sonrası hacim yeniden genişlemedi"
+    if not resumed:
+        return False, "Düzeltme sonrası devam kırılımı henüz yok"
+    return True, f"Impuls %{impulse_pct:.1f} + kontrollü düzeltme (%{retrace*100:.0f}) + devam kapanışı"
+
+
 def _pattern_scan(candles):
     """Closed-candle heuristic scan. Patterns are candidates until their boundary breaks."""
     rows = list(candles)
@@ -239,6 +281,8 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
     trend_short = bool(e20 and e50 and last < e20 < e50)
     confirm_long, confirm_long_text = _confirm_15m(confirm_candles or [], "LONG")
     confirm_short, confirm_short_text = _confirm_15m(confirm_candles or [], "SHORT")
+    continuation_long, continuation_long_text = _continuation_setup(candles, "LONG")
+    continuation_short, continuation_short_text = _continuation_setup(candles, "SHORT")
     double_top, double_top_levels = _double_top_risk(confirm_candles or [])
     if double_top:
         confirm_long = False
@@ -268,7 +312,7 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
         and not bearish_pattern_risk
         and not long_overextended
         and trend_long and confirm_long
-        and (breakout_long or vol_ratio >= 1.8)
+        and (breakout_long or continuation_long or vol_ratio >= 1.8)
         and vol_ratio >= MIN_VOLUME_RATIO
         and r is not None and 45 <= r <= 70
         and change_1h >= 0.05
@@ -277,7 +321,7 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
     short_valid = (
         not bullish_pattern_risk
         and trend_short and confirm_short
-        and (breakout_short or vol_ratio >= 1.8)
+        and (breakout_short or continuation_short or vol_ratio >= 1.8)
         and vol_ratio >= MIN_VOLUME_RATIO
         and r is not None and 22 <= r <= 55
         and change_1h <= -0.05
@@ -304,9 +348,15 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
     if breakout_long:
         long_score += 25
         long_reasons.append("20 mumluk direnç üzerinde ATR teyitli kapanış")
+    elif continuation_long:
+        long_score += 25
+        long_reasons.append("Devam yapısı: " + continuation_long_text)
     if breakout_short:
         short_score += 25
         short_reasons.append("20 mumluk destek altında ATR teyitli kapanış")
+    elif continuation_short:
+        short_score += 25
+        short_reasons.append("Devam yapısı: " + continuation_short_text)
     if r is not None and 50 <= r <= 70:
         long_score += 15
         long_reasons.append(f"RSI(14) {r:.1f}: sağlıklı pozitif momentum")
