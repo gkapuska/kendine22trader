@@ -132,10 +132,12 @@ def _pattern_scan(candles):
             depth = (min(p1,p2)-neck)/min(p1,p2)*100
             if depth >= 1.2:
                 done = last < neck
-                add("İkili Tepe (Double Top)", "SHORT eğilimli", neck,
-                    "Boyun kırıldı — teyitli" if done else "Oluşuyor — teyitsiz",
-                    f"Tepeler {p1:.8g}/{p2:.8g}; boyun {neck:.8g}; derinlik %{depth:.1f}. " +
-                    ("Boyun altında kapanış var." if done else "Boyun altı kapanış bekleniyor."))
+                invalidated = last > max(p1, p2) * 1.002
+                if not invalidated:
+                    add("İkili Tepe (Double Top)", "SHORT eğilimli", neck,
+                        "Boyun kırıldı — teyitli" if done else "Oluşuyor — teyitsiz",
+                        f"Tepeler {p1:.8g}/{p2:.8g}; boyun {neck:.8g}; derinlik %{depth:.1f}. " +
+                        ("Boyun altında kapanış var." if done else "Boyun altı kapanış bekleniyor."))
     for (i1,p1),(i2,p2) in zip(bottoms[-5:], bottoms[-4:]):
         if 4 <= i2-i1 <= 30 and abs(p1-p2)/max(p1,p2) <= .012:
             neck = max(hi[i1+1:i2])
@@ -251,12 +253,18 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
     # Hard gates: volume alone, trend alone or a daily percentage move is never a signal.
     # Actionable signals need aligned 1h trend + 15m momentum. A fresh
     # 20-candle breakout OR strong relative volume can validate continuation.
+    # Avoid chasing exhausted upside moves. RSI above 70 is a hard LONG veto,
+    # not merely a score penalty; a >10% daily extension with RSI >65 is also vetoed.
+    long_overextended = (r is not None and r > 70) or (
+        r is not None and r > 65 and change_24h >= 10.0
+    )
     long_valid = (
         not double_top
+        and not long_overextended
         and trend_long and confirm_long
         and (breakout_long or vol_ratio >= 1.8)
         and vol_ratio >= MIN_VOLUME_RATIO
-        and r is not None and 45 <= r <= 78
+        and r is not None and 45 <= r <= 70
         and change_1h >= 0.05
         and (resistance_gap is None or resistance_gap >= 0.25)
     )
@@ -357,6 +365,10 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
     if r is None or not 28 <= r <= 52: short_diagnostics.append(f"SHORT için RSI 22–55 aralığında değil (mevcut: {r:.1f})" if r is not None else "RSI hesaplanamadı")
     if change_1h < 0.15: long_diagnostics.append(f"1H yükseliş momentumu yetersiz ({change_1h:+.2f}%)")
     if change_1h > -0.15: short_diagnostics.append(f"1H düşüş momentumu yetersiz ({change_1h:+.2f}%)")
+    if long_overextended:
+        long_diagnostics.append(
+            f"Geç LONG engeli: RSI {r:.1f}, 24H değişim {change_24h:+.2f}% — yükselişi kovalamıyoruz"
+        )
     if not confirm_long: long_diagnostics.append(confirm_long_text)
     if not confirm_short: short_diagnostics.append(confirm_short_text)
     if resistance_gap is not None and resistance_gap < 0.8: long_diagnostics.append(f"Yakın direnç alanı dar ({resistance_gap:.2f}%)")
