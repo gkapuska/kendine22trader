@@ -3,7 +3,7 @@ from app.analysis.levels import ema, liquidity_levels
 
 RSI_PERIOD = 14
 DEFAULT_TIMEFRAME = "1H"
-MIN_VOLUME_RATIO = 1.25
+MIN_VOLUME_RATIO = 1.15
 MIN_BREAKOUT_ATR = 0.10
 MAX_STOP_DISTANCE_PCT = 10.0
 MIN_TP1_R_MULTIPLE = 1.2
@@ -120,7 +120,7 @@ def _continuation_setup(candles, side):
     impulse_pct = (impulse_end / impulse_start - 1) * 100
     if side == "SHORT":
         impulse_pct = -impulse_pct
-    if impulse_pct < 3.5:
+    if impulse_pct < 2.5:
         return False, "Öncesinde yeterli yönlü impuls yok"
     impulse_hi = max(high[-14:-7])
     impulse_lo = min(low[-14:-7])
@@ -135,11 +135,11 @@ def _continuation_setup(candles, side):
     else:
         retrace = (pull_hi - impulse_lo) / impulse_range
         resumed = close[-1] < min(low[-4:-1])
-    if retrace > 0.55:
+    if retrace > 0.65:
         return False, f"Düzeltme derin (%{retrace*100:.0f} geri alma)"
     pull_vol = sum(vol[-7:-2]) / 5
     resume_vol = vol[-1]
-    if pull_vol > 0 and resume_vol < pull_vol * 1.10:
+    if pull_vol > 0 and resume_vol < pull_vol * 1.00:
         return False, "Düzeltme sonrası hacim yeniden genişlemedi"
     if not resumed:
         return False, "Düzeltme sonrası devam kırılımı henüz yok"
@@ -293,8 +293,8 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
     # 1H opposing structures displayed in the alert must also veto the trade.
     bearish_pattern_names = {"İkili Tepe (Double Top)", "Baş-Omuz (OBO)", "Yükselen Kama", "Ayı Bayrağı"}
     bullish_pattern_names = {"İkili Dip (Double Bottom)", "Ters Baş-Omuz (TOBO)", "Düşen Kama", "Boğa Bayrağı"}
-    bearish_pattern_risk = next((p for p in patterns if p["name"] in bearish_pattern_names), None)
-    bullish_pattern_risk = next((p for p in patterns if p["name"] in bullish_pattern_names), None)
+    bearish_pattern_risk = next((p for p in patterns if p["name"] in bearish_pattern_names and any(k in p["status"].lower() for k in ("kırıldı", "teyit edildi", "kapanış teyidi"))), None)
+    bullish_pattern_risk = next((p for p in patterns if p["name"] in bullish_pattern_names and any(k in p["status"].lower() for k in ("kırıldı", "teyit edildi", "kapanış teyidi"))), None)
 
     support_gap = ((last-support["price"])/last*100) if support else None
     resistance_gap = ((resistance["price"]-last)/last*100) if resistance else None
@@ -304,8 +304,8 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
     # 20-candle breakout OR strong relative volume can validate continuation.
     # Avoid chasing exhausted upside moves. RSI above 70 is a hard LONG veto,
     # not merely a score penalty; a >10% daily extension with RSI >65 is also vetoed.
-    long_overextended = (r is not None and r > 70) or (
-        r is not None and r > 65 and change_24h >= 10.0
+    long_overextended = (r is not None and r > 78) or (
+        r is not None and r > 68 and change_24h >= 10.0
     )
     long_valid = (
         not double_top
@@ -314,7 +314,7 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
         and trend_long and confirm_long
         and (breakout_long or continuation_long or vol_ratio >= 1.8)
         and vol_ratio >= MIN_VOLUME_RATIO
-        and r is not None and 45 <= r <= 70
+        and r is not None and 42 <= r <= 76
         and change_1h >= 0.05
         and (resistance_gap is None or resistance_gap >= 0.25)
     )
@@ -323,7 +323,7 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
         and trend_short and confirm_short
         and (breakout_short or continuation_short or vol_ratio >= 1.8)
         and vol_ratio >= MIN_VOLUME_RATIO
-        and r is not None and 22 <= r <= 55
+        and r is not None and 24 <= r <= 58
         and change_1h <= -0.05
         and (support_gap is None or support_gap >= 0.25)
     )
@@ -371,7 +371,7 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
         short_reasons.append(confirm_short_text)
 
     # Penalize late entries and nearby opposing liquidity.
-    if r is not None and r > 70:
+    if r is not None and r > 78:
         long_score -= 20
         long_reasons.append("RSI 70 üzerinde: geç LONG riski")
     if r is not None and r < 30:
@@ -418,8 +418,8 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
         note = f"Hacim zayıf: {vol_ratio:.2f}x (gereken en az {MIN_VOLUME_RATIO:.1f}x)"
         long_diagnostics.append(note)
         short_diagnostics.append(note)
-    if r is None or not 48 <= r <= 72: long_diagnostics.append(f"LONG için RSI 45–78 aralığında değil (mevcut: {r:.1f})" if r is not None else "RSI hesaplanamadı")
-    if r is None or not 28 <= r <= 52: short_diagnostics.append(f"SHORT için RSI 22–55 aralığında değil (mevcut: {r:.1f})" if r is not None else "RSI hesaplanamadı")
+    if r is None or not 42 <= r <= 76: long_diagnostics.append(f"LONG için RSI 42–76 aralığında değil (mevcut: {r:.1f})" if r is not None else "RSI hesaplanamadı")
+    if r is None or not 24 <= r <= 58: short_diagnostics.append(f"SHORT için RSI 24–58 aralığında değil (mevcut: {r:.1f})" if r is not None else "RSI hesaplanamadı")
     if change_1h < 0.15: long_diagnostics.append(f"1H yükseliş momentumu yetersiz ({change_1h:+.2f}%)")
     if change_1h > -0.15: short_diagnostics.append(f"1H düşüş momentumu yetersiz ({change_1h:+.2f}%)")
     if bearish_pattern_risk:
