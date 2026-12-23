@@ -307,6 +307,10 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
     bullish_pattern_names = {"İkili Dip (Double Bottom)", "Ters Baş-Omuz (TOBO)", "Düşen Kama", "Boğa Bayrağı"}
     bearish_pattern_risk = next((p for p in patterns if p["name"] in bearish_pattern_names and any(k in p["status"].lower() for k in ("kırıldı", "teyit edildi", "kapanış teyidi"))), None)
     bullish_pattern_risk = next((p for p in patterns if p["name"] in bullish_pattern_names and any(k in p["status"].lower() for k in ("kırıldı", "teyit edildi", "kapanış teyidi"))), None)
+    # A confirmed opposing pattern is a directional setup for its own side,
+    # not merely a veto against the other side.
+    pattern_short_signal = bearish_pattern_risk is not None
+    pattern_long_signal = bullish_pattern_risk is not None
 
     support_gap = ((last-support["price"])/last*100) if support else None
     resistance_gap = ((resistance["price"]-last)/last*100) if resistance else None
@@ -323,19 +327,19 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
         not double_top
         and not bearish_pattern_risk
         and not long_overextended
-        and trend_long and confirm_long
-        and (breakout_long or continuation_long or vol_ratio >= 1.8)
+        and (trend_long or pattern_long_signal) and confirm_long
+        and (breakout_long or continuation_long or pattern_long_signal or vol_ratio >= 1.8)
         and vol_ratio >= MIN_VOLUME_RATIO
-        and r is not None and 42 <= r <= 76
+        and r is not None and 42 <= r <= (76 if not pattern_long_signal else 80)
         and change_1h >= 0.05
         and (resistance_gap is None or resistance_gap >= 0.25)
     )
     short_valid = (
         not bullish_pattern_risk
-        and trend_short and confirm_short
-        and (breakout_short or continuation_short or vol_ratio >= 1.8)
+        and (trend_short or pattern_short_signal) and confirm_short
+        and (breakout_short or continuation_short or pattern_short_signal or vol_ratio >= 1.8)
         and vol_ratio >= MIN_VOLUME_RATIO
-        and r is not None and 24 <= r <= 58
+        and r is not None and 24 <= r <= (58 if not pattern_short_signal else 65)
         and change_1h <= -0.05
         and (support_gap is None or support_gap >= 0.25)
     )
@@ -357,12 +361,18 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
         elif change_1h < 0:
             short_score += 20
             short_reasons.append(f"Düşüş hacmi 20 mum ortalamasının {vol_ratio:.2f} katı")
+    if pattern_long_signal:
+        long_score += 25
+        long_reasons.append(f"Formasyon yön teyidi: {bullish_pattern_risk['name']} — {bullish_pattern_risk['status']}")
     if breakout_long:
         long_score += 25
         long_reasons.append("20 mumluk direnç üzerinde ATR teyitli kapanış")
     elif continuation_long:
         long_score += 25
         long_reasons.append("Devam yapısı: " + continuation_long_text)
+    if pattern_short_signal:
+        short_score += 25
+        short_reasons.append(f"Formasyon yön teyidi: {bearish_pattern_risk['name']} — {bearish_pattern_risk['status']}")
     if breakout_short:
         short_score += 25
         short_reasons.append("20 mumluk destek altında ATR teyitli kapanış")
