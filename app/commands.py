@@ -8,7 +8,7 @@ HELP = """📡 KENDİNE22 TRADER — KOMUTLAR
 /radar — yüksek skorlu adaylar
 /long — LONG adayları
 /short — SHORT adayları
-/map — RSI haritası ( /rsimap eski adıyla da çalışır )\n/rsimap — RSI haritası
+/rsi — RSI haritası\n/map ve /rsimap — RSI haritası (eski adlar)
 /hacim — hacim radar özeti\n/durum — bot durumu
 /yardim — komut listesi
 
@@ -218,7 +218,7 @@ class Commands:
                             f"SHORT teknik stop tahmini: {result['short_sl']:.8g} | hedef tahmini: {result['short_tp']:.8g}\n\n"
                             "Skor başarı olasılığı değildir. Stop/hedef teknik tahmindir; açık pozisyon giriş fiyatını bilmez."
                         )
-            elif command in ("/map", "/rsimap"):
+            elif command in ("/rsi", "/map", "/rsimap"):
                 answer = self.build_rsi_map()
             elif command in ("/radar", "/long", "/short", "/hacim"):
                 side = "LONG" if command == "/long" else "SHORT" if command == "/short" else None
