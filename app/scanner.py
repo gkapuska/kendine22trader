@@ -8,7 +8,7 @@ log = logging.getLogger(__name__)
 SCAN_TIMEFRAME = "1H"
 MIN_SIGNAL_SCORE = 60
 MAX_SIGNALS_PER_SCAN = 3
-SCAN_UNIVERSE_LIMIT = min(config.MAX_COINS, 90)
+SCAN_UNIVERSE_LIMIT = min(config.MAX_COINS, 100)
 MIN_TURNOVER_USDT = 50_000
 MAX_TURNOVER_USDT = 60_000_000
 MEGACAP_SYMBOLS = {
@@ -39,14 +39,14 @@ class Scanner:
                 continue
             if not (MIN_TURNOVER_USDT <= turnover <= MAX_TURNOVER_USDT):
                 continue
-            if abs(move) > 25:
+            if abs(move) > 100:
                 continue
             eligible.append({"symbol": symbol, "turnover": turnover, "move": move, "move_abs": abs(move)})
         # Favor smaller/mid-cap contracts and controlled moves; raw turnover is not the ranking target.
         eligible.sort(key=lambda x: (
-            0 if 1.0 <= x["move_abs"] <= 20 else 1,
+            0 if 1.0 <= x["move_abs"] <= 35 else 1,
             0 if 300_000 <= x["turnover"] <= 25_000_000 else 1,
-            abs(x["move_abs"] - 8.0),
+            abs(x["move_abs"] - 12.0),
             abs(x["turnover"] - 5_000_000),
         ))
         return [(x["move_abs"], x["turnover"], x["symbol"], x["move"]) for x in eligible[:SCAN_UNIVERSE_LIMIT]]
