@@ -1,4 +1,5 @@
 import time, logging
+from collections import Counter
 from app import config
 from app.exchange.mexc_client import MexcClient
 from app.analysis.scoring import evaluate
@@ -57,6 +58,7 @@ class Scanner:
 
         signals = []
         analyzed = 0
+        rejected = Counter()
         for daily_move, turnover, symbol, _ in candidates:
             try:
                 candles_1h = self.exchange.analysis_klines(symbol, "Min60", 150)
@@ -67,6 +69,10 @@ class Scanner:
                 if not result:
                     continue
                 analyzed += 1
+                if not result["long_valid"]:
+                    rejected.update(result.get("long_diagnostics", [])[:3])
+                if not result["short_valid"]:
+                    rejected.update(result.get("short_diagnostics", [])[:3])
                 if side_filter in (None, "LONG") and result["long_valid"] and result["long_score"] >= MIN_SIGNAL_SCORE:
                     signals.append((result["long_score"], symbol, "LONG", result))
                 if side_filter in (None, "SHORT") and result["short_valid"] and result["short_score"] >= MIN_SIGNAL_SCORE:
@@ -96,7 +102,9 @@ class Scanner:
             f"İncelenen: {analyzed}/{len(candidates)} sözleşme\n"
             f"Teyitli aday: {len(signals)} (gönderilen {sent}; tarama başına üst sınır {MAX_SIGNALS_PER_SCAN})"
         )
-        log.info("Tarama tamamlandı: %s teyitli aday, %s sinyal.", len(signals), sent)
+        log.info("Tarama tamamlandı: %s incelenen/%s evren, %s teyitli aday, %s sinyal.", analyzed, len(candidates), len(signals), sent)
+        if rejected:
+            log.info("En sık eleme nedenleri: %s", " | ".join(f"{reason}: {count}" for reason, count in rejected.most_common(8)))
         return summary
 
     @staticmethod
