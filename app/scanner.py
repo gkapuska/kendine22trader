@@ -151,6 +151,6 @@ class Scanner:
             f"Yakın destek: {Scanner._level_text(levels['support'])}\n"
             f"Yakın direnç: {Scanner._level_text(levels['resistance'])}\n\n"
             f"Teyitler:\n{reason_text}\n\n"
-            "Sinyal koşulları: 1H trend + 20 mum kırılımı + hacim + 15m teyit. "
+            "Sinyal koşulları: 1H trend + kırılım/devam hacmi + 15m teyit + aşırı yükseliş filtresi. "
             "Likidite seviyeleri teknik tahmindir; gerçek tasfiye emirleri değildir."
         )
