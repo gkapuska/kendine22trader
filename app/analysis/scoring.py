@@ -106,7 +106,7 @@ def _double_top_risk(candles):
 
 def _continuation_setup(candles, side):
     """Detect impulse -> controlled pullback -> resumed move on closed 1H candles."""
-    rows = _closed(candles)
+    rows = list(candles)  # evaluate() already removed the still-forming candle.
     if len(rows) < 30:
         return False, "Devam yapısı için veri yetersiz"
     close = [float(x["close"]) for x in rows]
