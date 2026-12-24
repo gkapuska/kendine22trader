@@ -59,6 +59,8 @@ class TelegramBot:
             {"command": "map", "description": "RSI haritası (eski komut)"},
             {"command": "rsimap", "description": "RSI haritası (eski komut) "},
             {"command": "hacim", "description": "Hacim radar özeti"},
+            {"command": "24syukselen", "description": "24 saat en çok yükselenler"},
+            {"command": "24sdusen", "description": "24 saat en çok düşenler"},
             {"command": "durum", "description": "Bot durumu"},
             {"command": "yardim", "description": "Komut listesi"},
         ]
