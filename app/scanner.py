@@ -16,6 +16,8 @@ MEGACAP_SYMBOLS = {
     "BNB_USDT", "TRX_USDT", "ADA_USDT", "LTC_USDT", "BCH_USDT",
     "LINK_USDT", "AVAX_USDT", "DOT_USDT", "TON_USDT", "SUI_USDT",
     "HYPE_USDT", "XLM_USDT", "ETC_USDT", "UNI_USDT", "NEAR_USDT",
+    # Tokenized precious metals / commodity-linked contracts are outside this crypto-only scanner.
+    "XAU_USDT", "XAUT_USDT", "PAXG_USDT", "XAG_USDT", "GOLD_USDT", "SILVER_USDT",
 }
 
 
