@@ -265,6 +265,23 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
     prior_low = min(lows[-13:-1])
     breakout_long = last > prior_high and (last - prior_high) >= MIN_BREAKOUT_ATR * atr_value
     breakout_short = last < prior_low and (prior_low - last) >= MIN_BREAKOUT_ATR * atr_value
+    # Independent short-range volume breakout: catches fresh expansion before a
+    # full 12-candle range break, but requires a strong close near candle high/low.
+    candle_range = max(highs[-1] - lows[-1], last * 0.0005)
+    close_strength_long = (last - lows[-1]) / candle_range
+    close_strength_short = (highs[-1] - last) / candle_range
+    volume_breakout_long = (
+        last > max(highs[-6:-1])
+        and vol_ratio >= 1.6
+        and close_strength_long >= 0.72
+        and (last - max(highs[-6:-1])) >= 0.05 * atr_value
+    )
+    volume_breakout_short = (
+        last < min(lows[-6:-1])
+        and vol_ratio >= 1.6
+        and close_strength_short >= 0.72
+        and (min(lows[-6:-1]) - last) >= 0.05 * atr_value
+    )
     trend_long = bool(e20 and e50 and last > e20 > e50)
     trend_short = bool(e20 and e50 and last < e20 < e50)
     confirm_long, confirm_long_text = _confirm_15m(confirm_candles or [], "LONG")
@@ -279,15 +296,16 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
     # 20-candle breakout OR strong relative volume can validate continuation.
     # Avoid chasing exhausted upside moves. RSI above 70 is a hard LONG veto,
     # not merely a score penalty; a >10% daily extension with RSI >65 is also vetoed.
-    long_overextended = (r is not None and r > 78) or (
-        r is not None and r > 68 and change_24h >= 10.0
-    )
+    ema_extension_atr = ((last - e20) / atr_value) if e20 and atr_value > 0 else 0.0
+    # Daily percentage gain alone must not veto a fresh, orderly breakout.
+    # Block only genuinely stretched momentum/price extension.
+    long_overextended = (r is not None and r > 82) or ema_extension_atr > 3.5
     long_valid = (
         not long_overextended
         and trend_long and confirm_long
-        and (breakout_long or continuation_long)
+        and (breakout_long or volume_breakout_long or continuation_long)
         and vol_ratio >= MIN_VOLUME_RATIO
-        and r is not None and 42 <= r <= 76
+        and r is not None and 42 <= r <= 82
         and change_1h >= 0.05
         and (resistance_gap is None or resistance_gap >= MIN_OPPOSING_LEVEL_GAP_PCT)
     )
@@ -319,13 +337,19 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
             short_reasons.append(f"Düşüş hacmi 20 mum ortalamasının {vol_ratio:.2f} katı")
     if breakout_long:
         long_score += 25
-        long_reasons.append("20 mumluk direnç üzerinde ATR teyitli kapanış")
+        long_reasons.append("12 mumluk direnç üzerinde ATR teyitli kapanış")
+    elif volume_breakout_long:
+        long_score += 25
+        long_reasons.append(f"Hacimsel kısa-vade kırılımı: 6 mumluk tepe + {vol_ratio:.2f}x hacim")
     elif continuation_long:
         long_score += 25
         long_reasons.append("Devam yapısı: " + continuation_long_text)
     if breakout_short:
         short_score += 25
-        short_reasons.append("20 mumluk destek altında ATR teyitli kapanış")
+        short_reasons.append("12 mumluk destek altında ATR teyitli kapanış")
+    elif volume_breakout_short:
+        short_score += 25
+        short_reasons.append(f"Hacimsel kısa-vade kırılımı: 6 mumluk dip + {vol_ratio:.2f}x hacim")
     elif continuation_short:
         short_score += 25
         short_reasons.append("Devam yapısı: " + continuation_short_text)
@@ -343,9 +367,12 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
         short_reasons.append(confirm_short_text)
 
     # Penalize late entries and nearby opposing liquidity.
-    if r is not None and r > 78:
+    if r is not None and r > 82:
         long_score -= 20
-        long_reasons.append("RSI 70 üzerinde: geç LONG riski")
+        long_reasons.append("RSI 82 üzerinde: aşırı uzama riski")
+    if ema_extension_atr > 3.5:
+        long_score -= 20
+        long_reasons.append(f"Fiyat EMA20'den {ema_extension_atr:.1f} ATR uzak: geç giriş riski")
     if r is not None and r < 30:
         short_score -= 20
         short_reasons.append("RSI 30 altında: geç SHORT riski")
@@ -384,8 +411,8 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
     if short_diagnostic_target: short_diagnostics.append(short_diagnostic_target)
     if not trend_long: long_diagnostics.append("1H EMA20/EMA50 yükseliş dizilimi yok")
     if not trend_short: short_diagnostics.append("1H EMA20/EMA50 düşüş dizilimi yok")
-    if not breakout_long: long_diagnostics.append("Son 12 mumun tepesinin üzerinde ATR teyitli kırılım yok")
-    if not breakout_short: short_diagnostics.append("Son 12 mumun dibinin altında ATR teyitli kırılım yok")
+    if not (breakout_long or volume_breakout_long): long_diagnostics.append("12 mumluk veya hacim destekli 6 mumluk tepe kırılımı yok")
+    if not (breakout_short or volume_breakout_short): short_diagnostics.append("12 mumluk veya hacim destekli 6 mumluk dip kırılımı yok")
     if vol_ratio < MIN_VOLUME_RATIO:
         note = f"Hacim zayıf: {vol_ratio:.2f}x (gereken en az {MIN_VOLUME_RATIO:.1f}x)"
         long_diagnostics.append(note)
@@ -396,7 +423,7 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
     if change_1h > -0.15: short_diagnostics.append(f"1H düşüş momentumu yetersiz ({change_1h:+.2f}%)")
     if long_overextended:
         long_diagnostics.append(
-            f"Geç LONG engeli: RSI {r:.1f}, 24H değişim {change_24h:+.2f}% — yükselişi kovalamıyoruz"
+            f"Geç LONG engeli: RSI {r:.1f}, EMA20 uzaklığı {ema_extension_atr:.1f} ATR — fiyat aşırı uzamış"
         )
     if not confirm_long: long_diagnostics.append(confirm_long_text)
     if not confirm_short: short_diagnostics.append(confirm_short_text)
@@ -417,6 +444,8 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
         "long_tp": long_tp, "short_tp": short_tp,
         "long_trade": long_trade, "short_trade": short_trade,
         "support_gap": support_gap, "resistance_gap": resistance_gap,
+        "volume_breakout_long": volume_breakout_long,
+        "volume_breakout_short": volume_breakout_short,
         "patterns": patterns, "atr": atr_value, "trigger_time": candles[-1].get("time"),
     }
 
