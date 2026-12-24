@@ -8,8 +8,8 @@ from app.utils.state import allowed_signal
 log = logging.getLogger(__name__)
 SCAN_TIMEFRAME = "1H"
 MIN_SIGNAL_SCORE = 60
-MAX_SIGNALS_PER_SCAN = 3
-SCAN_UNIVERSE_LIMIT = min(max(config.MAX_COINS, 200), 250)
+MAX_SIGNALS_PER_SCAN = 4
+SCAN_UNIVERSE_LIMIT = min(max(config.MAX_COINS, 300), 350)
 MIN_TURNOVER_USDT = 50_000
 MEGACAP_SYMBOLS = {
     "BTC_USDT", "ETH_USDT", "SOL_USDT", "DOGE_USDT", "XRP_USDT",
@@ -89,6 +89,16 @@ class Scanner:
                     rejected.update(result.get("long_diagnostics", [])[:3])
                 if not result["short_valid"]:
                     rejected.update(result.get("short_diagnostics", [])[:3])
+                # Keep an auditable trail for meaningful daily movers so missed
+                # names (e.g. +20% coins) can be traced to universe vs. setup gates.
+                if abs(daily_move) >= 10:
+                    log.info(
+                        "HAREKETLİ COIN %s: 24H=%+.2f%% LONG=%s (%s) SHORT=%s (%s)",
+                        symbol, daily_move, result["long_valid"],
+                        " | ".join(result.get("long_diagnostics", [])[:4]),
+                        result["short_valid"],
+                        " | ".join(result.get("short_diagnostics", [])[:4]),
+                    )
                 if side_filter in (None, "LONG") and result["long_valid"] and result["long_score"] >= MIN_SIGNAL_SCORE:
                     signals.append((result["long_score"], symbol, "LONG", result))
                 if side_filter in (None, "SHORT") and result["short_valid"] and result["short_score"] >= MIN_SIGNAL_SCORE:
