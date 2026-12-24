@@ -63,11 +63,20 @@ def _confirm_15m(candles, side):
     e20 = ema(closes, 20)
     last = rows[-1]
     previous = rows[-2]
+    recent_high = max(float(x["high"]) for x in rows[-5:-1])
+    recent_low = min(float(x["low"]) for x in rows[-5:-1])
+    volumes = [float(x.get("vol", 0) or 0) for x in rows]
+    avg_volume = sum(volumes[-21:-1]) / 20 if len(volumes) >= 21 else 0
+    volume_ok = avg_volume <= 0 or volumes[-1] >= avg_volume
     if side == "LONG":
-        ok = closes[-1] > e20 and closes[-1] > closes[-2] and float(last["close"]) > float(last["open"])
-        return ok, "15m pozitif momentum teyidi" if ok else "15m yükseliş teyidi yok"
-    ok = closes[-1] < e20 and closes[-1] < closes[-2] and float(last["close"]) < float(last["open"])
-    return ok, "15m negatif momentum teyidi" if ok else "15m düşüş teyidi yok"
+        ok = (closes[-1] > e20 and closes[-1] > closes[-2]
+              and float(last["close"]) > float(last["open"])
+              and closes[-1] > recent_high and volume_ok)
+        return ok, "15m yerel tepe kırılımı + hacim teyidi" if ok else "15m yerel tepe kırılımı veya hacim teyidi yok"
+    ok = (closes[-1] < e20 and closes[-1] < closes[-2]
+          and float(last["close"]) < float(last["open"])
+          and closes[-1] < recent_low and volume_ok)
+    return ok, "15m yerel dip kırılımı + hacim teyidi" if ok else "15m yerel dip kırılımı veya hacim teyidi yok"
 
 
 
@@ -276,7 +285,7 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
     long_valid = (
         not long_overextended
         and trend_long and confirm_long
-        and (breakout_long or continuation_long or vol_ratio >= 1.8)
+        and (breakout_long or continuation_long)
         and vol_ratio >= MIN_VOLUME_RATIO
         and r is not None and 42 <= r <= 76
         and change_1h >= 0.05
@@ -284,7 +293,7 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
     )
     short_valid = (
         trend_short and confirm_short
-        and (breakout_short or continuation_short or vol_ratio >= 1.8)
+        and (breakout_short or continuation_short)
         and vol_ratio >= MIN_VOLUME_RATIO
         and r is not None and 24 <= r <= 58
         and change_1h <= -0.05
