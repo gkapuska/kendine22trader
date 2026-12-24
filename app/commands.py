@@ -1,5 +1,6 @@
 import threading
 from app import config
+from app.scanner import is_crypto_contract
 from app.analysis.scoring import evaluate, analyze_open_position
 from app.analysis.indicators import rsi
 from app.analysis.volume_breakout import evaluate_volume_breakout
@@ -67,6 +68,39 @@ class Commands:
             lines.append(f'{symbol[:8].ljust(8)} {self._rsi_cell(r15)}  {self._rsi_cell(r1h)}  {self._rsi_cell(r4h)}')
         lines.extend(['──────────────────────────', '🟥 0–29 aşırı satım  🟧 30–39 zayıf', '⬜ 40–59 nötr  🟩 60–69 güçlü  🟦 70–100 aşırı alım', 'RSI tek başına al/sat sinyali değildir. RSI(14), 15dk / 1s / 4s.'])
         return '\n'.join(lines)
+    def build_24h_movers(self, descending=False):
+        tickers = self.scanner.exchange.tickers()
+        ranked = []
+        for ticker in tickers:
+            symbol = ticker.get("symbol", "")
+            if not is_crypto_contract(symbol):
+                continue
+            try:
+                move = float(ticker.get("riseFallRate") or 0)
+                if abs(move) <= 1:
+                    move *= 100
+                turnover = float(ticker.get("amount24") or ticker.get("amount") or 0)
+                price = float(ticker.get("lastPrice") or ticker.get("last") or 0)
+            except (TypeError, ValueError):
+                continue
+            if turnover < 500_000 or price <= 0 or abs(move) > 100:
+                continue
+            ranked.append((move, turnover, price, symbol))
+        ranked.sort(key=lambda row: row[0], reverse=not descending)
+        selected = ranked[:10]
+        if not selected:
+            return "⚠️ 24 saatlik hareket listesi için yeterli likiditede veri bulunamadı."
+        provider = getattr(self.scanner.exchange, "provider", "piyasa verisi")
+        title = "📈 SON 24 SAAT EN ÇOK YÜKSELEN 10" if not descending else "📉 SON 24 SAAT EN ÇOK DÜŞEN 10"
+        lines = [f"{title} · {provider}", "Minimum 24S işlem hacmi: 500.000 USDT", ""]
+        for index, (move, turnover, price, symbol) in enumerate(selected, 1):
+            lines.append(
+                f"{index}. {symbol.replace('_USDT', '')}  {move:+.2f}%"
+                f" | Fiyat: {price:.8g} | Hacim: {turnover:,.0f}$"
+            )
+        lines.append("\nNot: 24S değişim ve hacim borsa ticker verisidir; tek başına al/sat sinyali değildir.")
+        return "\n".join(lines)
+
     def handle(self, message):
         if not self.authorized(message):
             return
@@ -265,6 +299,10 @@ class Commands:
                         )
             elif command in ("/rsi", "/map", "/rsimap"):
                 answer = self.build_rsi_map()
+            elif command == "/24syukselen":
+                answer = self.build_24h_movers(descending=False)
+            elif command == "/24sdusen":
+                answer = self.build_24h_movers(descending=True)
             elif command in ("/radar", "/long", "/short", "/hacim"):
                 side = "LONG" if command == "/long" else "SHORT" if command == "/short" else None
                 label = ("LONG taraması" if side == "LONG" else "SHORT taraması" if side == "SHORT" else "Hacim radar taraması" if command == "/hacim" else "Genel radar taraması")
