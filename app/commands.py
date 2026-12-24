@@ -98,8 +98,8 @@ class Commands:
                 f"{index}. {symbol.replace('_USDT', '')}  {move:+.2f}%"
                 f" | Fiyat: {price:.8g} | Hacim: {turnover:,.0f}$"
             )
-        lines.append("\\nNot: 24S değişim ve hacim borsa ticker verisidir; tek başına al/sat sinyali değildir.")
-        return "\\n".join(lines)
+        lines.append("\nNot: 24S değişim ve hacim borsa ticker verisidir; tek başına al/sat sinyali değildir.")
+        return "\n".join(lines)
 
     def handle(self, message):
         if not self.authorized(message):
