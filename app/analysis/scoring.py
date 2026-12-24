@@ -3,10 +3,10 @@ from app.analysis.levels import ema, liquidity_levels
 
 RSI_PERIOD = 14
 DEFAULT_TIMEFRAME = "1H"
-MIN_VOLUME_RATIO = 1.15
+MIN_VOLUME_RATIO = 1.05
 MIN_BREAKOUT_ATR = 0.10
-MAX_STOP_DISTANCE_PCT = 10.0
-MIN_TP1_R_MULTIPLE = 1.2
+MAX_STOP_DISTANCE_PCT = 12.0
+MIN_TP1_R_MULTIPLE = 1.0
 MIN_OPPOSING_LEVEL_GAP_PCT = 1.0
 
 
@@ -299,22 +299,22 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
     ema_extension_atr = ((last - e20) / atr_value) if e20 and atr_value > 0 else 0.0
     # Daily percentage gain alone must not veto a fresh, orderly breakout.
     # Block only genuinely stretched momentum/price extension.
-    long_overextended = (r is not None and r > 82) or ema_extension_atr > 3.5
+    long_overextended = (r is not None and r > 88) or ema_extension_atr > 4.0
     long_valid = (
         not long_overextended
-        and trend_long and confirm_long
+        and trend_long and (confirm_long or breakout_long or volume_breakout_long or continuation_long)
         and (breakout_long or volume_breakout_long or continuation_long)
         and vol_ratio >= MIN_VOLUME_RATIO
-        and r is not None and 42 <= r <= 82
-        and change_1h >= 0.05
+        and r is not None and 40 <= r <= 88
+        and change_1h >= 0.0
         and (resistance_gap is None or resistance_gap >= MIN_OPPOSING_LEVEL_GAP_PCT)
     )
     short_valid = (
-        trend_short and confirm_short
+        trend_short and (confirm_short or breakout_short or continuation_short)
         and (breakout_short or continuation_short)
         and vol_ratio >= MIN_VOLUME_RATIO
-        and r is not None and 24 <= r <= 58
-        and change_1h <= -0.05
+        and r is not None and 20 <= r <= 62
+        and change_1h <= 0.0
         and (support_gap is None or support_gap >= MIN_OPPOSING_LEVEL_GAP_PCT)
     )
 
