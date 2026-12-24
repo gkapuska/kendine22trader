@@ -11,6 +11,24 @@ MIN_SIGNAL_SCORE = 60
 MAX_SIGNALS_PER_SCAN = 4
 SCAN_UNIVERSE_LIMIT = min(max(config.MAX_COINS, 300), 350)
 MIN_TURNOVER_USDT = 50_000
+# Non-crypto / tokenized equity and index contracts must never enter this bot.
+NON_CRYPTO_MARKERS = (
+    "STOCK", "EQUITY", "SHARE", "ETF", "INDEX", "NASDAQ", "NYSE",
+    "SP500", "S&P", "DOWJONES", "DJI", "NIKKEI",
+)
+NON_CRYPTO_SYMBOLS = {
+    "MRVLSTOCK_USDT", "NVDASTOCK_USDT", "TSLASTOCK_USDT",
+    "AAPLSTOCK_USDT", "AMZNSTOCK_USDT", "GOOGSTOCK_USDT",
+    "META_STOCK_USDT", "MSFTSTOCK_USDT",
+}
+
+def is_crypto_contract(symbol):
+    if not symbol.endswith("_USDT") or symbol in NON_CRYPTO_SYMBOLS:
+        return False
+    base = symbol[:-5].upper()
+    return not any(marker in base for marker in NON_CRYPTO_MARKERS)
+
+
 MEGACAP_SYMBOLS = {
     "BTC_USDT", "ETH_USDT", "SOL_USDT", "DOGE_USDT", "XRP_USDT",
     "BNB_USDT", "TRX_USDT", "ADA_USDT", "LTC_USDT", "BCH_USDT",
@@ -30,7 +48,7 @@ class Scanner:
         eligible = []
         for ticker in tickers:
             symbol = ticker.get("symbol", "")
-            if not symbol.endswith("_USDT") or symbol in MEGACAP_SYMBOLS:
+            if not is_crypto_contract(symbol) or symbol in MEGACAP_SYMBOLS:
                 continue
             try:
                 turnover = float(ticker.get("amount24") or ticker.get("amount") or 0)
@@ -75,7 +93,7 @@ class Scanner:
         missed_movers = []
         for ticker in tickers:
             symbol = ticker.get("symbol", "")
-            if not symbol.endswith("_USDT") or symbol in selected_symbols:
+            if not is_crypto_contract(symbol) or symbol in selected_symbols:
                 continue
             try:
                 move = float(ticker.get("riseFallRate") or 0)
