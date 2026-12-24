@@ -71,6 +71,24 @@ class Scanner:
         tickers = self.exchange.tickers()
         candidates = self._universe(tickers)
         log.info("Altcoin potansiyel tarama evreni: %s coin (mega-cap hariç, genişletilmiş volatilite + işlem yapılabilir hacim).", len(candidates))
+        selected_symbols = {item[2] for item in candidates}
+        missed_movers = []
+        for ticker in tickers:
+            symbol = ticker.get("symbol", "")
+            if not symbol.endswith("_USDT") or symbol in selected_symbols:
+                continue
+            try:
+                move = float(ticker.get("riseFallRate") or 0)
+                if abs(move) <= 1:
+                    move *= 100
+                turnover = float(ticker.get("amount24") or ticker.get("amount") or 0)
+            except (TypeError, ValueError):
+                continue
+            if abs(move) >= 10:
+                missed_movers.append((abs(move), symbol, move, turnover))
+        for _, symbol, move, turnover in sorted(missed_movers, reverse=True)[:20]:
+            log.info("EVRENE ALINMADI %s: 24H=%+.2f%% turnover=%.0f (tarama kotası/likidite filtresi/harici liste)",
+                     symbol, move, turnover)
 
         signals = []
         analyzed = 0
