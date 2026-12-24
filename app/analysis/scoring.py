@@ -7,6 +7,7 @@ MIN_VOLUME_RATIO = 1.15
 MIN_BREAKOUT_ATR = 0.10
 MAX_STOP_DISTANCE_PCT = 10.0
 MIN_TP1_R_MULTIPLE = 1.2
+MIN_OPPOSING_LEVEL_GAP_PCT = 1.0
 
 
 def _pivot_trade_levels(side, entry, stop, levels):
@@ -279,7 +280,7 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
         and vol_ratio >= MIN_VOLUME_RATIO
         and r is not None and 42 <= r <= 76
         and change_1h >= 0.05
-        and (resistance_gap is None or resistance_gap >= 0.25)
+        and (resistance_gap is None or resistance_gap >= MIN_OPPOSING_LEVEL_GAP_PCT)
     )
     short_valid = (
         trend_short and confirm_short
@@ -287,7 +288,7 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
         and vol_ratio >= MIN_VOLUME_RATIO
         and r is not None and 24 <= r <= 58
         and change_1h <= -0.05
-        and (support_gap is None or support_gap >= 0.25)
+        and (support_gap is None or support_gap >= MIN_OPPOSING_LEVEL_GAP_PCT)
     )
 
     long_score = 0
@@ -339,12 +340,12 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
     if r is not None and r < 30:
         short_score -= 20
         short_reasons.append("RSI 30 altında: geç SHORT riski")
-    if resistance_gap is not None and resistance_gap < 0.8:
+    if resistance_gap is not None and resistance_gap < MIN_OPPOSING_LEVEL_GAP_PCT:
         long_score -= 20
-        long_reasons.append(f"Yakın direnç {resistance['price']:.8g}: LONG alanı dar")
-    if support_gap is not None and support_gap < 0.8:
+        long_reasons.append(f"Yakın direnç {resistance['price']:.8g}: LONG için alan yetersiz (%{resistance_gap:.2f}; gereken %{MIN_OPPOSING_LEVEL_GAP_PCT:.1f})")
+    if support_gap is not None and support_gap < MIN_OPPOSING_LEVEL_GAP_PCT:
         short_score -= 20
-        short_reasons.append(f"Yakın destek {support['price']:.8g}: SHORT alanı dar")
+        short_reasons.append(f"Yakın destek {support['price']:.8g}: SHORT için alan yetersiz (%{support_gap:.2f}; gereken %{MIN_OPPOSING_LEVEL_GAP_PCT:.1f})")
 
     long_score = max(0, min(100, long_score))
     short_score = max(0, min(100, short_score))
@@ -390,8 +391,8 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
         )
     if not confirm_long: long_diagnostics.append(confirm_long_text)
     if not confirm_short: short_diagnostics.append(confirm_short_text)
-    if resistance_gap is not None and resistance_gap < 0.8: long_diagnostics.append(f"Yakın direnç alanı dar ({resistance_gap:.2f}%)")
-    if support_gap is not None and support_gap < 0.8: short_diagnostics.append(f"Yakın destek alanı dar ({support_gap:.2f}%)")
+    if resistance_gap is not None and resistance_gap < MIN_OPPOSING_LEVEL_GAP_PCT: long_diagnostics.append(f"Yakın direnç: kullanılabilir LONG alanı yetersiz ({resistance_gap:.2f}%; gereken %{MIN_OPPOSING_LEVEL_GAP_PCT:.1f})")
+    if support_gap is not None and support_gap < MIN_OPPOSING_LEVEL_GAP_PCT: short_diagnostics.append(f"Yakın destek: kullanılabilir SHORT alanı yetersiz ({support_gap:.2f}%; gereken %{MIN_OPPOSING_LEVEL_GAP_PCT:.1f})")
 
     return {
         "symbol": symbol, "price": last, "rsi": r,
