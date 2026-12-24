@@ -3,6 +3,7 @@ from collections import Counter
 from app import config
 from app.exchange.mexc_client import MexcClient
 from app.analysis.scoring import evaluate
+from app.analysis.volume_breakout import evaluate_volume_breakout
 from app.utils.state import allowed_signal
 
 log = logging.getLogger(__name__)
@@ -109,6 +110,7 @@ class Scanner:
                      symbol, move, turnover)
 
         signals = []
+        zip_signals = []
         analyzed = 0
         rejected = Counter()
         for daily_move, turnover, symbol, _ in candidates:
@@ -118,6 +120,11 @@ class Scanner:
                 candles_15m = self.exchange.analysis_klines(symbol, "Min15", 100)
                 result = evaluate(symbol, candles_1h, {}, timeframe=SCAN_TIMEFRAME,
                                   confirm_candles=candles_15m)
+                zip_result = evaluate_volume_breakout(candles_1h[:-1])
+                if zip_result and zip_result.get("side") and (
+                    side_filter is None or side_filter == zip_result["side"]
+                ):
+                    zip_signals.append((symbol, zip_result["side"], zip_result))
                 if not result:
                     continue
                 analyzed += 1
@@ -159,10 +166,31 @@ class Scanner:
                     time.sleep(3.2)
                 except Exception as exc:
                     log.warning("%s %s Telegram send failed: %s", symbol, side, exc)
+        zip_sent = 0
+        # ZIP strategy shares this scanner and Telegram client; it never starts
+        # a second getUpdates poller or a parallel bot process.
+        if config.AUTO_SIGNALS_ENABLED and side_filter != "ACCUMULATION":
+            for symbol, side, item in sorted(
+                zip_signals, key=lambda x: x[2].get("volume_ratio", 0), reverse=True
+            ):
+                if zip_sent >= 2:
+                    break
+                clean = symbol.replace("_", "")
+                if not allowed_signal(f"ZIP:{side[0]}:{clean}", price=item["entry"], atr=item["atr"]):
+                    continue
+                topic = config.LONG_TOPIC_ID if side == "LONG" else config.SHORT_TOPIC_ID
+                try:
+                    self.bot.send(self.format_zip_signal(symbol, item), topic)
+                    zip_sent += 1
+                    time.sleep(3.2)
+                except Exception as exc:
+                    log.warning("ZIP %s %s Telegram send failed: %s", symbol, side, exc)
+
         summary = (
             f"Veri kaynağı: {self.exchange.provider or 'bilinmiyor'}\n"
             f"İncelenen: {analyzed}/{len(candidates)} sözleşme\n"
-            f"Teyitli aday: {len(signals)} (gönderilen {sent}; tarama başına üst sınır {MAX_SIGNALS_PER_SCAN})"
+            f"Teyitli aday: {len(signals)} (gönderilen {sent}; tarama başına üst sınır {MAX_SIGNALS_PER_SCAN})\n"
+            f"ZIP hacim/kırılım: {len(zip_signals)} aday (gönderilen {zip_sent}; sınır 2)"
         )
         log.info("Tarama tamamlandı: %s incelenen/%s evren, %s teyitli aday, %s sinyal.", analyzed, len(candidates), len(signals), sent)
         if rejected:
@@ -184,6 +212,21 @@ class Scanner:
             f"• {p['name']} — {p['bias']} | Durum: {p['status']} | "
             f"Boyun/çizgi: {p['level']:.8g} | Fiyat: {p['price']:.8g} | {p['detail']}"
             for p in patterns[:4]
+        )
+
+    @staticmethod
+    def format_zip_signal(symbol, item):
+        side = item["side"]
+        emoji = "🟢" if side == "LONG" else "🔴"
+        return (
+            f"{emoji} ZIP HACİM/KIRILIM — {symbol.replace('_', '')} {side}\n"
+            f"Referans giriş: {item['entry']:.8g}\n"
+            f"Stop: {item['stop']:.8g} (%{item['risk_pct']:.2f} mesafe)\n"
+            f"TP1: {item['tp1']:.8g} (1.5R) | TP2: {item['tp2']:.8g} (3R)\n"
+            f"Kanal: {item['channel_low']:.8g} – {item['channel_high']:.8g} "
+            f"(%{item['channel_width_pct']:.2f})\n"
+            f"Hacim: {item['volume_ratio']:.2f}x | Mum baskısı proxy: {item['pressure_proxy']:+.2f}\n"
+            "Bu ek stratejinin referans seviyeleridir; emir gönderilmez. Mum baskısı gerçek CVD değildir."
         )
 
     @staticmethod

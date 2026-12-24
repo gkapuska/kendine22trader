@@ -54,6 +54,18 @@ cp .env.example .env
 python run.py
 ```
 
+## ZIP sinyal motoru entegrasyonu
+
+Yüklenen `kripto-sinyal-botu.zip` içindeki 1H kanal/hacim stratejisi mevcut Telegram botunun içine eklenmiştir; ayrı polling süreci başlatılmaz.
+
+- Otomatik taramada, aynı 1H mum verisi kullanılarak ZIP kanal kırılımı ve 2.5x hacim teyidi kontrol edilir.
+- Her taramada bu ek motordan en fazla 2 sinyal gönderilir; LONG/SHORT topic'leri mevcut botla paylaşılır.
+- Giriş, 0.5 ATR yapısal stop, 1.5R ve 3R hedefleri ve en fazla %8 stop mesafesi kontrolü uygulanır.
+- `/zipanaliz BTC` komutu tek bir sembolü ZIP stratejisiyle analiz eder.
+- Akış baskısı yalnızca mum konumundan türetilen hacim proxy'sidir; gerçek CVD değildir.
+- Yüklenen paketteki balina işlemi modülü henüz taşınmamıştır: mevcut adaptör standartlaştırılmış agresör tarafı/deal verisi sunmadığından yanlış balina yorumu üretmek yerine kapsam dışında bırakılmıştır.
+- Bu sürüm borsaya emir göndermez. TP/SL gerçekleşme takibi ve kalıcı performans günlüğü henüz eklenmemiştir.
+
 ## Sağlamlık notu
 
 Bu bir başlangıç sürümüdür; gerçek para ile işlem veya otomatik emir yürütme içermez. Sinyalleri bağımsız olarak doğrulayın. Üretim kullanımı öncesinde MEXC ticker alanları, topic izinleri, polling tekilliği ve canlı mesaj teslimatı test edilmelidir.
