@@ -11,7 +11,7 @@ HELP = """📡 KENDİNE22 TRADER — KOMUTLAR
 /long — LONG adayları
 /short — SHORT adayları
 /rsi — RSI haritası\n/map ve /rsimap — RSI haritası (eski adlar)
-/hacim — hacim radar özeti\n/durum — bot durumu
+/hacim — hacim radar özeti\n/24syukselen — 24 saat en çok yükselenler\n/24sdusen — 24 saat en çok düşenler\n/durum — bot durumu
 /yardim — komut listesi
 
 Tarama zaman dilimi: 1H. Sinyaller teknik tarama çıktısıdır; kâr garantisi değildir."""
