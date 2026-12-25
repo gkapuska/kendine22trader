@@ -57,6 +57,8 @@ class MexcClient:
             raise MexcError(f"{base.split('//')[-1]} yanıt vermedi ({detail})") from exc
 
     def _bybit_result(self, path, params):
+        if time.monotonic() < self._bybit_blocked_until:
+            raise MexcError("Bybit Linear geçici rate-limit molasında; yedek kaynak kullanılacak.")
         payload = self._json(BYBIT_BASE, path, params)
         if payload.get("retCode") != 0:
             code = payload.get("retCode")
