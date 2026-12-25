@@ -73,11 +73,35 @@ def evaluate_volume_breakout(candles, *, volume_multiple=2.5,
         for x in channel
     ) / total_volume
 
+    candle_range = last["high"] - last["low"]
+    close_location = (
+        (last["close"] - last["low"]) / candle_range
+        if candle_range > 0 else 0.5
+    )
+    body_direction = (
+        (last["close"] - last["open"]) / candle_range
+        if candle_range > 0 else 0.0
+    )
+
+    # Volume alone is not directional confirmation. Require the breakout
+    # candle itself to close in the direction of the trade, away from its wick.
+    long_breakout = (
+        volume_ratio >= volume_multiple
+        and last["close"] > high
+        and last["close"] > last["open"]
+        and close_location >= 0.65
+    )
+    short_breakout = (
+        volume_ratio >= volume_multiple
+        and last["close"] < low
+        and last["close"] < last["open"]
+        and close_location <= 0.35
+    )
     side = kind = None
-    if volume_ratio >= volume_multiple and last["close"] > high:
+    if long_breakout:
         side = "LONG"
         kind = "KANAL KIRILIMI" if flat else "HACİM KIRILIMI"
-    elif volume_ratio >= volume_multiple and last["close"] < low:
+    elif short_breakout:
         side = "SHORT"
         kind = "KANAL KIRILIMI" if flat else "HACİM KIRILIMI"
 
@@ -86,6 +110,8 @@ def evaluate_volume_breakout(candles, *, volume_multiple=2.5,
         "channel_high": high, "channel_low": low,
         "channel_width_pct": width * 100, "flat": flat,
         "volume_ratio": volume_ratio, "pressure_proxy": pressure,
+        "breakout_close_location_pct": close_location * 100,
+        "breakout_body_direction": body_direction,
         "atr": atr, "prior_move_pct": prior * 100,
     }
 
