@@ -23,10 +23,19 @@ class MexcClient:
         self._contracts_cache = None
         self._contracts_cache_at = 0
         self._last_request_at = 0.0
+        # MEXC may WAF-block Render's shared outbound IP. Stop hammering it after 403.
+        self._mexc_blocked_until = 0.0
+        self._bybit_blocked_until = 0.0
+        self._binance_blocked_until = 0.0
 
     def _json(self, base, path, params=None):
+        now = time.monotonic()
+        if base == MEXC_BASE and now < self._mexc_blocked_until:
+            raise MexcError("MEXC Futures WAF 403 koruma molasında; yedek kaynak kullanılacak.")
+        if base == BINANCE_BASE and now < self._binance_blocked_until:
+            raise MexcError("Binance Futures geçici rate-limit molasında; yedek kaynak kullanılacak.")
         # Keep public market-data requests below common shared-IP rate limits.
-        elapsed = time.monotonic() - self._last_request_at
+        elapsed = now - self._last_request_at
         if elapsed < 1.1:
             time.sleep(1.1 - elapsed)
         self._last_request_at = time.monotonic()
@@ -38,13 +47,23 @@ class MexcClient:
             return response.json()
         except (requests.RequestException, ValueError) as exc:
             status = getattr(getattr(exc, "response", None), "status_code", None)
+            if base == MEXC_BASE and status == 403:
+                self._mexc_blocked_until = time.monotonic() + 600
+                log.error("MEXC Futures HTTP 403 (WAF): 10 dakika devre dışı bırakıldı; tekrar tekrar istek gönderilmeyecek.")
+            if base == BINANCE_BASE and status in (418, 429):
+                self._binance_blocked_until = time.monotonic() + 600
+                log.error("Binance Futures HTTP %s: 10 dakika rate-limit molasına alındı.", status)
             detail = f"HTTP {status}" if status else type(exc).__name__
             raise MexcError(f"{base.split('//')[-1]} yanıt vermedi ({detail})") from exc
 
     def _bybit_result(self, path, params):
         payload = self._json(BYBIT_BASE, path, params)
         if payload.get("retCode") != 0:
-            raise MexcError(f"Bybit API hata kodu: {payload.get('retCode')}")
+            code = payload.get("retCode")
+            if code == 10006:
+                self._bybit_blocked_until = time.monotonic() + 600
+                log.error("Bybit rate limit 10006: 10 dakika yedek kaynağa geçildi.")
+            raise MexcError(f"Bybit API hata kodu: {code}")
         return payload.get("result", {})
 
     def _bybit_tickers(self):
@@ -205,7 +224,14 @@ class MexcClient:
 
     def analysis_klines(self, symbol, interval="Min60", limit=150):
         """Manual analysis may fall back to another venue when MEXC blocks public requests."""
-        providers = (("Bybit Linear", self._bybit_klines), ("Binance USD-M Futures", self._binance_klines), ("MEXC Futures", self._mexc_klines)) if self.provider and self.provider.startswith("Bybit") else (("MEXC Futures", self._mexc_klines), ("Bybit Linear", self._bybit_klines), ("Binance USD-M Futures", self._binance_klines))
+        now = time.monotonic()
+        preferred = (("Bybit Linear", self._bybit_klines), ("Binance USD-M Futures", self._binance_klines), ("MEXC Futures", self._mexc_klines)) if self.provider and self.provider.startswith("Bybit") else (("MEXC Futures", self._mexc_klines), ("Bybit Linear", self._bybit_klines), ("Binance USD-M Futures", self._binance_klines))
+        blocked = {
+            "MEXC Futures": now < self._mexc_blocked_until,
+            "Bybit Linear": now < self._bybit_blocked_until,
+            "Binance USD-M Futures": now < self._binance_blocked_until,
+        }
+        providers = [(name, fetch) for name, fetch in preferred if not blocked[name]]
         errors = []
         for name, fetch in providers:
             try:
