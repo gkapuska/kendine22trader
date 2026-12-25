@@ -250,7 +250,7 @@ class Scanner:
             f"TP1: {item['tp1']:.8g} (1.5R) | TP2: {item['tp2']:.8g} (3R)\n"
             f"Kanal: {item['channel_low']:.8g} – {item['channel_high']:.8g} "
             f"(%{item['channel_width_pct']:.2f})\n"
-            f"Hacim: {item['volume_ratio']:.2f}x | Mum baskısı proxy: {item['pressure_proxy']:+.2f}\n"
+            f"Hacim: {item['volume_ratio']:.2f}x | Kırılım mumu kapanış konumu: %{item.get('breakout_close_location_pct', 0):.0f} | Mum baskısı proxy: {item['pressure_proxy']:+.2f}\n"
             "Bu ek stratejinin referans seviyeleridir; emir gönderilmez. Mum baskısı gerçek CVD değildir."
         )
 
