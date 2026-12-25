@@ -63,28 +63,26 @@ class Scanner:
             if abs(move) > 100:
                 continue
             eligible.append({"symbol": symbol, "turnover": turnover, "move": move, "move_abs": abs(move)})
-        # Keep early expansion candidates AND already accelerating movers.
-        # Separate buckets prevent +35% to +100% contracts being crowded out
-        # by the larger pool of quiet 1%-35% contracts.
-        early = [x for x in eligible if 1.0 <= x["move_abs"] <= 35.0]
-        fast = [x for x in eligible if 35.0 < x["move_abs"] <= 100.0]
-        quiet = [x for x in eligible if x["move_abs"] < 1.0]
-        def rank(bucket):
-            return sorted(bucket, key=lambda x: (
-                0 if 300_000 <= x["turnover"] <= 25_000_000 else 1,
-                -x["turnover"],
-                abs(x["move_abs"] - 12.0),
-            ))
-        # Reserve room for fast movers; do not let early candidates monopolize all slots.
-        fast_quota = max(40, SCAN_UNIVERSE_LIMIT // 3)
-        early_quota = SCAN_UNIVERSE_LIMIT - fast_quota
-        selected = rank(early)[:early_quota] + rank(fast)[:fast_quota]
-        if len(selected) < SCAN_UNIVERSE_LIMIT:
-            selected += rank(quiet)[:SCAN_UNIVERSE_LIMIT-len(selected)]
-        if len(selected) < SCAN_UNIVERSE_LIMIT:
-            used = {x["symbol"] for x in selected}
-            remaining = [x for x in rank(eligible) if x["symbol"] not in used]
-            selected += remaining[:SCAN_UNIVERSE_LIMIT-len(selected)]
+        # Reserve 100 slots for the strongest 24h movers (both directions).
+        # Rank these by absolute price move first, not by turnover, so a fast
+        # dump/pump cannot be crowded out by quieter high-volume contracts.
+        movers = sorted(
+            (x for x in eligible if x["move_abs"] >= 8.0),
+            key=lambda x: (x["move_abs"], x["turnover"]),
+            reverse=True,
+        )
+        mover_quota = min(100, SCAN_UNIVERSE_LIMIT)
+        selected = movers[:mover_quota]
+        used = {x["symbol"] for x in selected}
+        remaining = [x for x in eligible if x["symbol"] not in used]
+        # Fill the rest with liquid contracts; among comparable turnover,
+        # prefer larger 24h movement so active coins are scanned sooner.
+        remaining.sort(key=lambda x: (
+            0 if 300_000 <= x["turnover"] <= 25_000_000 else 1,
+            -x["turnover"],
+            -x["move_abs"],
+        ))
+        selected.extend(remaining[:SCAN_UNIVERSE_LIMIT-len(selected)])
         return [(x["move_abs"], x["turnover"], x["symbol"], x["move"]) for x in selected[:SCAN_UNIVERSE_LIMIT]]
     def scan_once(self, side_filter=None):
         tickers = self.exchange.tickers()
