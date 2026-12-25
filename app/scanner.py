@@ -86,6 +86,16 @@ class Scanner:
         return [(x["move_abs"], x["turnover"], x["symbol"], x["move"]) for x in selected[:SCAN_UNIVERSE_LIMIT]]
     def scan_once(self, side_filter=None):
         tickers = self.exchange.tickers()
+        # Fresh ticker snapshot is also used to invalidate stale ZIP breakouts.
+        ticker_prices = {}
+        for ticker in tickers:
+            symbol = ticker.get("symbol", "")
+            try:
+                px = float(ticker.get("lastPrice") or ticker.get("last") or 0)
+                if px > 0:
+                    ticker_prices[symbol] = px
+            except (TypeError, ValueError):
+                pass
         candidates = self._universe(tickers)
         log.info("Altcoin potansiyel tarama evreni: %s coin (mega-cap hariç, genişletilmiş volatilite + işlem yapılabilir hacim).", len(candidates))
         selected_symbols = {item[2] for item in candidates}
@@ -122,7 +132,24 @@ class Scanner:
                 if zip_result and zip_result.get("side") and (
                     side_filter is None or side_filter == zip_result["side"]
                 ):
-                    zip_signals.append((symbol, zip_result["side"], zip_result))
+                    # A breakout is not actionable after price has fallen back
+                    # through its boundary or drifted materially from its close.
+                    live_price = ticker_prices.get(symbol)
+                    entry = float(zip_result.get("entry") or zip_result.get("price") or 0)
+                    side = zip_result["side"]
+                    boundary = float(zip_result["channel_high"] if side == "LONG" else zip_result["channel_low"])
+                    stale = live_price is None or entry <= 0
+                    if not stale:
+                        drift_pct = abs(live_price / entry - 1) * 100
+                        failed_breakout = live_price <= boundary if side == "LONG" else live_price >= boundary
+                        stale = drift_pct > 0.75 or failed_breakout
+                        if stale:
+                            log.info(
+                                "ZIP breakout invalidated %s %s: entry=%.8g live=%.8g drift=%.2f%% boundary=%.8g",
+                                symbol, side, entry, live_price, drift_pct, boundary,
+                            )
+                    if not stale:
+                        zip_signals.append((symbol, side, zip_result))
                 if not result:
                     continue
                 analyzed += 1
