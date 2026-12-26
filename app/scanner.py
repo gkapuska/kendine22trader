@@ -236,7 +236,7 @@ class Scanner:
         above = " | ".join(f"{x['price']:.8g} {x['label']}" for x in levels["levels_above"][:3]) or "Yok"
         below = " | ".join(f"{x['price']:.8g} {x['label']}" for x in levels["levels_below"][:3]) or "Yok"
         return (
-            f"🚨 TEYİTLİ {side} — {r['symbol'].replace('_','')}\n"
+            f"🚨 ASTRA {side} — {r['symbol'].replace('_','')}\n"
             f"Teknik uyum skoru: {score}/100 (başarı yüzdesi değildir)\n"
             f"Referans giriş: {entry:.8g}\n"
             f"Stop: {stop:.8g} (stop mesafesi %{trade['risk_pct']:.1f})\n"
