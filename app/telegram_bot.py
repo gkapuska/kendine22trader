@@ -47,7 +47,8 @@ class TelegramBot:
         return payload.get("result")
 
     def set_commands(self):
-        # Replace the entire Telegram command menu: only implemented commands remain.
+        # Telegram keeps command menus per scope. Clear stale scoped menus first,
+        # then install the same five active commands for the default and this chat.
         commands = [
             {"command": "analizlong", "description": "Açık LONG pozisyonunu ve stop riskini değerlendir"},
             {"command": "analizshort", "description": "Açık SHORT pozisyonunu ve stop riskini değerlendir"},
@@ -55,7 +56,22 @@ class TelegramBot:
             {"command": "tepeavcisi", "description": "Uzun yükseliş ve hacim zayıflaması adayları"},
             {"command": "akumulasyon", "description": "Akümülasyon ve hacim artışı adayları"},
         ]
-        return self._request("setMyCommands", json={"commands": commands}, timeout=15)
+        scopes = [
+            {"type": "default"},
+            {"type": "all_private_chats"},
+            {"type": "all_group_chats"},
+            {"type": "all_chat_administrators"},
+            {"type": "chat", "chat_id": int(config.CHAT_ID)},
+            {"type": "chat_administrators", "chat_id": int(config.CHAT_ID)},
+        ]
+        for scope in scopes:
+            self._request("deleteMyCommands", json={"scope": scope}, timeout=15)
+        for scope in scopes:
+            self._request("setMyCommands", json={"commands": commands, "scope": scope}, timeout=15)
+        # Read back the actual group-specific menu so deployment logs prove what Telegram stored.
+        actual = self._request("getMyCommands", json={"scope": {"type": "chat", "chat_id": int(config.CHAT_ID)}}, timeout=15)
+        log.info("Telegram grup komut menüsü doğrulandı: %s", [item.get("command") for item in (actual or [])])
+        return actual
 
     def send(self, text, topic_id=None):
         data = {
