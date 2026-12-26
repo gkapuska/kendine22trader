@@ -124,6 +124,8 @@ class Commands:
                     f"\nMaksimum coin: {config.MAX_COINS}"
                     f"\nOtomatik sinyal: {'Açık' if config.AUTO_SIGNALS_ENABLED else 'Kapalı'}"
                 )
+            elif command == "/performans":
+                answer = self.scanner.performance.performance_report()
             elif command in ("/analizshort", "/analizlong"):
                 side = "SHORT" if command == "/analizshort" else "LONG"
                 parts = args[0].upper().replace("/", "_").replace(".P", "").split() if args else []
