@@ -26,7 +26,7 @@ services:
       - key: MAX_COINS
         value: "100"
       - key: MIN_TURNOVER_USDT
-        value: "2000000"
+        value: "50000"
       - key: AUTO_SIGNALS_ENABLED
         value: "true"
       - key: OPEN_TO_GROUP_MEMBERS
