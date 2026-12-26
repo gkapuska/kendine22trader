@@ -180,7 +180,7 @@ class Scanner:
                         entry=result["price"], stop=result["long_sl" if side == "LONG" else "short_sl"],
                         target=target, rsi_value=result.get("rsi"), volume_value=result.get("volume_ratio"),
                         snapshot={"score": score, "change_1h": result.get("change_1h"), "change_24h": result.get("change_24h")},
-                        source_key=f"trend_v1:{symbol}:{side}:{result.get('trigger_time')}"
+                        source_key=f"astra_unified_v1:{symbol}:{side}:{result.get('trigger_time')}"
                     )
                     sent += 1
                     time.sleep(3.2)
