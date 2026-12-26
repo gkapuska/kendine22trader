@@ -1,7 +1,7 @@
 import json, os, time
 from app.config import STATE_FILE
 
-COOLDOWN_HOURS = 12
+COOLDOWN_HOURS = 3
 
 
 def _load():
