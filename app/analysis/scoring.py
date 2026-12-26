@@ -5,7 +5,7 @@ RSI_PERIOD = 14
 DEFAULT_TIMEFRAME = "1H"
 MIN_VOLUME_RATIO = 0.75
 MIN_BREAKOUT_ATR = 0.05
-MAX_STOP_DISTANCE_PCT = 18.0
+MAX_STOP_DISTANCE_PCT = 22.0
 MIN_TP1_R_MULTIPLE = 0.7
 MIN_OPPOSING_LEVEL_GAP_PCT = 0.5
 
@@ -308,19 +308,19 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
     long_overextended = (r is not None and r > 88) or ema_extension_atr > 4.0
     long_valid = (
         not long_overextended
-        and trend_long
+        and (trend_long or confirm_long or breakout_long or volume_breakout_long or continuation_long)
         and (confirm_long or breakout_long or volume_breakout_long or continuation_long)
         and vol_ratio >= MIN_VOLUME_RATIO
         and r is not None and 35 <= r <= 90
-        and change_1h >= -0.15
+        and change_1h >= -0.25
         and (resistance_gap is None or resistance_gap >= MIN_OPPOSING_LEVEL_GAP_PCT)
     )
     short_valid = (
-        trend_short
+        (trend_short or confirm_short or breakout_short or volume_breakout_short or continuation_short)
         and (confirm_short or breakout_short or volume_breakout_short or continuation_short)
         and vol_ratio >= MIN_VOLUME_RATIO
         and r is not None and 10 <= r <= 65
-        and change_1h <= 0.15
+        and change_1h <= 0.25
         and (support_gap is None or support_gap >= MIN_OPPOSING_LEVEL_GAP_PCT)
     )
 
