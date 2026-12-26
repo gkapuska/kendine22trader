@@ -5,6 +5,7 @@ from app.exchange.mexc_client import MexcClient
 from app.analysis.scoring import evaluate
 from app.analysis.volume_breakout import evaluate_volume_breakout
 from app.utils.state import allowed_signal
+from app.performance import PerformanceStore
 
 log = logging.getLogger(__name__)
 SCAN_TIMEFRAME = "1H"
@@ -44,6 +45,8 @@ class Scanner:
     def __init__(self, bot):
         self.bot = bot
         self.exchange = MexcClient()
+        self.performance = PerformanceStore()
+        self.performance.initialize()
 
     def _universe(self, tickers):
         eligible = []
@@ -121,9 +124,12 @@ class Scanner:
         zip_signals = []
         analyzed = 0
         rejected = Counter()
+        closed_candles = {}
         for daily_move, turnover, symbol, _ in candidates:
             try:
                 candles_1h = self.exchange.analysis_klines(symbol, "Min60", 150)
+                if len(candles_1h) >= 2:
+                    closed_candles[symbol] = candles_1h[-2]
 
                 candles_15m = self.exchange.analysis_klines(symbol, "Min15", 100)
                 result = evaluate(symbol, candles_1h, {}, timeframe=SCAN_TIMEFRAME,
@@ -175,6 +181,9 @@ class Scanner:
                 log.warning("%s taraması atlandı: %s", symbol, exc)
             time.sleep(0.2)
 
+        resolved = self.performance.evaluate_open_signals(closed_candles)
+        if resolved:
+            log.info("Performans takipçisi %s sinyali sonuçlandırdı.", resolved)
         signals.sort(key=lambda item: item[0], reverse=True)
         sent = 0
         if side_filter != "ACCUMULATION":
@@ -187,6 +196,16 @@ class Scanner:
                 topic = config.LONG_TOPIC_ID if side == "LONG" else config.SHORT_TOPIC_ID
                 try:
                     self.bot.send(self.format_signal(result, side), topic)
+                    trade = result["long_trade" if side == "LONG" else "short_trade"]
+                    targets = trade.get("targets", [])
+                    target = targets[0].get("price") if targets else None
+                    self.performance.record_signal(
+                        symbol=symbol, side=side, strategy="trend_v1", timeframe=SCAN_TIMEFRAME,
+                        entry=result["price"], stop=result["long_sl" if side == "LONG" else "short_sl"],
+                        target=target, rsi_value=result.get("rsi"), volume_value=result.get("volume_ratio"),
+                        snapshot={"score": score, "change_1h": result.get("change_1h"), "change_24h": result.get("change_24h")},
+                        source_key=f"trend_v1:{symbol}:{side}:{result.get('trigger_time')}"
+                    )
                     sent += 1
                     time.sleep(3.2)
                 except Exception as exc:
@@ -206,6 +225,13 @@ class Scanner:
                 topic = config.LONG_TOPIC_ID if side == "LONG" else config.SHORT_TOPIC_ID
                 try:
                     self.bot.send(self.format_zip_signal(symbol, item), topic)
+                    self.performance.record_signal(
+                        symbol=symbol, side=side, strategy="zip_breakout_v1", timeframe=SCAN_TIMEFRAME,
+                        entry=item["entry"], stop=item["stop"], target=item["tp1"],
+                        volume_value=item.get("volume_ratio"),
+                        snapshot={"kind": item.get("kind"), "risk_pct": item.get("risk_pct"), "pressure_proxy": item.get("pressure_proxy")},
+                        source_key=f"zip_breakout_v1:{symbol}:{side}:{closed_candles.get(symbol, {}).get('time')}"
+                    )
                     zip_sent += 1
                     time.sleep(3.2)
                 except Exception as exc:
