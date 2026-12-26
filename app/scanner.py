@@ -8,10 +8,10 @@ from app.performance import PerformanceStore
 
 log = logging.getLogger(__name__)
 SCAN_TIMEFRAME = "1H"
-MIN_SIGNAL_SCORE = 60
-MAX_SIGNALS_PER_SCAN = 4
+MIN_SIGNAL_SCORE = 45
+MAX_SIGNALS_PER_SCAN = 8
 SCAN_UNIVERSE_LIMIT = min(max(config.MAX_COINS, 300), 350)
-MIN_TURNOVER_USDT = 50_000
+MIN_TURNOVER_USDT = max(25_000, config.MIN_TURNOVER_USDT)
 # Non-crypto / tokenized equity and index contracts must never enter this bot.
 NON_CRYPTO_MARKERS = (
     "STOCK", "EQUITY", "SHARE", "ETF", "INDEX", "NASDAQ", "NYSE",
@@ -119,7 +119,12 @@ class Scanner:
                 if len(candles_1h) >= 2:
                     closed_candles[symbol] = candles_1h[-2]
 
-                candles_15m = self.exchange.analysis_klines(symbol, "Min15", 100)
+                try:
+                    candles_15m = self.exchange.analysis_klines(symbol, "Min15", 100)
+                except Exception as exc:
+                    # 1H MEXC setup remains usable when a 15m candle request is temporarily unavailable.
+                    candles_15m = []
+                    log.debug("%s 15m MEXC teyidi alınamadı; 1H sinyal kurallarıyla devam: %s", symbol, exc)
                 result = evaluate(symbol, candles_1h, {}, timeframe=SCAN_TIMEFRAME,
                                   confirm_candles=candles_15m)
                 if not result:
