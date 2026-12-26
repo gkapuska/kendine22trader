@@ -3,10 +3,9 @@ from app import config
 from app.scanner import is_crypto_contract
 from app.analysis.scoring import evaluate, analyze_open_position
 from app.analysis.indicators import rsi
-from app.analysis.volume_breakout import evaluate_volume_breakout
 
-HELP = """📡 KENDİNE22 TRADER — KOMUTLAR
-/analiz BTC_USDT\n/zipanaliz BTC — ZIP hacim/kırılım stratejisi\n/analizshort MON_USDT 0.085\n/analizlong MON USDT 0.085
+HELP = """📡 ASTRA — KOMUTLAR
+/analiz BTC_USDT\n/analizshort MON_USDT 0.085\n/analizlong MON USDT 0.085
 /radar — yüksek skorlu adaylar
 /long — LONG adayları
 /short — SHORT adayları
@@ -206,50 +205,6 @@ class Commands:
                             f"Yakın direnç: {resistance_text}\n"
                             f"Veri: {provider} | 1H yapı + 15m son kapanış + 4H pivot\n"
                             "Stop/hedef seviyeleri teknik senaryodur; borsaya emir göndermez. Fiyat boşluğunda hedef uydurulmaz."
-                        )
-            elif command == "/zipanaliz":
-                if not args:
-                    answer = "Kullanım: /zipanaliz BTC veya /zipanaliz BTC_USDT"
-                else:
-                    raw = args[0].upper().strip().replace(".P", "").replace("/", "_")
-                    if raw.endswith("USDT") and not raw.endswith("_USDT"):
-                        raw = raw[:-4] + "_USDT"
-                    elif not raw.endswith("_USDT"):
-                        raw += "_USDT"
-                    candles = self.scanner.exchange.analysis_klines(raw, "Min60", 150)
-                    # Exclude the still-forming hourly candle.
-                    result = evaluate_volume_breakout(candles[:-1])
-                    if result is None:
-                        answer = f"⚠️ {raw}: ZIP stratejisi için yeterli/geçerli kapanmış 1H mum yok."
-                    elif result.get("side"):
-                        answer = (
-                            f"📡 ZIP STRATEJİSİ — {raw} {result['side']}\n"
-                            f"Tür: {result['kind']}\n"
-                            f"Referans giriş: {result['entry']:.8g}\n"
-                            f"Stop: {result['stop']:.8g} (%{result['risk_pct']:.2f} risk mesafesi)\n"
-                            f"TP1: {result['tp1']:.8g} (1.5R)\n"
-                            f"TP2: {result['tp2']:.8g} (3R)\n"
-                            f"Kanal: {result['channel_low']:.8g} – {result['channel_high']:.8g} "
-                            f"(%{result['channel_width_pct']:.2f})\n"
-                            f"Hacim: {result['volume_ratio']:.2f}x | Akış baskısı proxy: "
-                            f"{result['pressure_proxy']:+.2f}\n"
-                            "Not: Bu analiz sinyaldir; borsaya emir göndermez. Akış değeri gerçek CVD değildir."
-                        )
-                    elif result.get("watch_kind"):
-                        answer = (
-                            f"👀 ZIP İZLEME — {raw}\n{result['watch_kind']} / "
-                            f"{result['watch_side']} odaklı\n"
-                            f"Kanal: {result['channel_low']:.8g} – {result['channel_high']:.8g}\n"
-                            f"Hacim: {result['volume_ratio']:.2f}x | Akış baskısı proxy: "
-                            f"{result['pressure_proxy']:+.2f}\n"
-                            "Bu bir giriş sinyali değildir; kırılım beklenmelidir."
-                        )
-                    else:
-                        reason = result.get("rejected_reason", "Kırılım ve hacim teyidi yok.")
-                        answer = (
-                            f"ℹ️ {raw}: ZIP stratejisine göre teyitli giriş yok.\n{reason}\n"
-                            f"Hacim: {result['volume_ratio']:.2f}x | Kanal genişliği: "
-                            f"%{result['channel_width_pct']:.2f}"
                         )
             elif command == "/analiz":
 
