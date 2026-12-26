@@ -4,14 +4,20 @@ from app.scanner import is_crypto_contract
 from app.analysis.scoring import evaluate, analyze_open_position
 from app.analysis.indicators import rsi
 
-HELP = """📡 ASTRA — KOMUTLAR
-/analiz BTC_USDT\n/analizshort MON_USDT 0.085\n/analizlong MON USDT 0.085
-/radar — yüksek skorlu adaylar
-/long — LONG adayları
-/short — SHORT adayları
-/rsi — RSI haritası\n/map ve /rsimap — RSI haritası (eski adlar)
-/hacim — hacim radar özeti\n/24syukselen — 24 saat en çok yükselenler\n/24sdusen — 24 saat en çok düşenler\n/durum — bot durumu
-/yardim — komut listesi
+HELP = """📡 ASTRA — AKTİF KOMUTLAR
+/analiz MON_USDT — coin analizi
+/analizlong MON_USDT 0.085 — açık LONG pozisyon analizi
+/analizshort MON_USDT 0.085 — açık SHORT pozisyon analizi
+/radar — genel sinyal taraması
+/long — LONG fırsat taraması
+/short — SHORT fırsat taraması
+/rsimap — RSI haritası
+/hacim — hacim taraması
+/24syukselen — 24 saat en çok yükselenler
+/24sdusen — 24 saat en çok düşenler
+/durum — bot durumu
+/performans — sinyal performans raporu
+/yardim — aktif komut listesi
 
 Tarama zaman dilimi: 1H. Sinyaller teknik tarama çıktısıdır; kâr garantisi değildir."""
 
@@ -115,7 +121,7 @@ class Commands:
         # that a configured topic ID exists; send to the chat if no topic.
         topic_id = message.get("message_thread_id")
         try:
-            if command in ("/yardim", "/help", "/start"):
+            if command == "/yardim":
                 answer = HELP
             elif command == "/durum":
                 answer = (
@@ -254,7 +260,7 @@ class Commands:
                             f"SHORT teknik stop tahmini: {result['short_sl']:.8g} | hedef tahmini: {result['short_tp']:.8g}\n\n"
                             "Skor başarı olasılığı değildir. Stop/hedef teknik tahmindir; açık pozisyon giriş fiyatını bilmez."
                         )
-            elif command in ("/rsi", "/map", "/rsimap"):
+            elif command == "/rsimap":
                 answer = self.build_rsi_map()
             elif command == "/24syukselen":
                 answer = self.build_24h_movers(descending=False)
