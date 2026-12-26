@@ -9,8 +9,8 @@ from app.performance import PerformanceStore
 log = logging.getLogger(__name__)
 SCAN_TIMEFRAME = "1H"
 MIN_SIGNAL_SCORE = 45
-MAX_SIGNALS_PER_SCAN = 8
-SCAN_UNIVERSE_LIMIT = min(max(config.MAX_COINS, 300), 350)
+MAX_SIGNALS_PER_SCAN = 10
+SCAN_UNIVERSE_LIMIT = min(max(config.MAX_COINS, 350), 350)
 MIN_TURNOVER_USDT = max(25_000, config.MIN_TURNOVER_USDT)
 # Non-crypto / tokenized equity and index contracts must never enter this bot.
 NON_CRYPTO_MARKERS = (
