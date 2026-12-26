@@ -47,20 +47,13 @@ class TelegramBot:
         return payload.get("result")
 
     def set_commands(self):
+        # Replace the entire Telegram command menu: only implemented commands remain.
         commands = [
-            {"command": "analiz", "description": "Coin teknik analizi"},
-            {"command": "analizlong", "description": "Açık LONG pozisyon analizi"},
-            {"command": "analizshort", "description": "Açık SHORT pozisyon analizi"},
-            {"command": "radar", "description": "Genel sinyal taraması"},
-            {"command": "long", "description": "LONG fırsat taraması"},
-            {"command": "short", "description": "SHORT fırsat taraması"},
-            {"command": "rsimap", "description": "RSI haritası"},
-            {"command": "hacim", "description": "Hacim taraması"},
-            {"command": "24syukselen", "description": "24 saat en çok yükselenler"},
-            {"command": "24sdusen", "description": "24 saat en çok düşenler"},
-            {"command": "durum", "description": "Bot durumu"},
-            {"command": "performans", "description": "Sinyal performans raporu"},
-            {"command": "yardim", "description": "Aktif komut listesi"},
+            {"command": "analizlong", "description": "Açık LONG pozisyonunu ve stop riskini değerlendir"},
+            {"command": "analizshort", "description": "Açık SHORT pozisyonunu ve stop riskini değerlendir"},
+            {"command": "rsimap", "description": "Güçlü RSI momentum coinlerini göster"},
+            {"command": "tepeavcisi", "description": "Uzun yükseliş ve hacim zayıflaması adayları"},
+            {"command": "akumulasyon", "description": "Akümülasyon ve hacim artışı adayları"},
         ]
         return self._request("setMyCommands", json={"commands": commands}, timeout=15)
 
