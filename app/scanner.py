@@ -216,39 +216,20 @@ class Scanner:
 
     @staticmethod
     def format_signal(r, side):
-        score = r["long_score"] if side == "LONG" else r["short_score"]
-        reasons = r["long_reasons"] if side == "LONG" else r["short_reasons"]
         entry = r["long_entry"] if side == "LONG" else r["short_entry"]
         stop = r["long_sl"] if side == "LONG" else r["short_sl"]
         trade = r["long_trade"] if side == "LONG" else r["short_trade"]
-        targets = trade["targets"]
+        targets = trade.get("targets", [])
         target_text = " | ".join(
-            f"TP{i}: {item['price']:.8g} ({item['r_multiple']:.1f}R, {item['label']})"
+            f"TP{i}: {item['price']:.8g}"
             for i, item in enumerate(targets, 1)
-        ) or "Yapısal pivot hedefi yok"
-        target_text += "".join(
-            f" | TP{i}: Yok (pivot verisi yetersiz)"
-            for i in range(len(targets) + 1, 4)
-        )
-        levels = r["levels"]
-        reason_text = "\n".join("• " + x for x in reasons)
-        rsi_text = f"{r['rsi']:.1f}" if r["rsi"] is not None else "Veri yok"
-        above = " | ".join(f"{x['price']:.8g} {x['label']}" for x in levels["levels_above"][:3]) or "Yok"
-        below = " | ".join(f"{x['price']:.8g} {x['label']}" for x in levels["levels_below"][:3]) or "Yok"
+        ) or "Henüz doğrulanmış hedef yok"
         return (
-            f"🚨 ASTRA {side} — {r['symbol'].replace('_','')}\n"
-            f"Teknik uyum skoru: {score}/100 (başarı yüzdesi değildir)\n"
-            f"Referans giriş: {entry:.8g}\n"
-            f"Stop: {stop:.8g} (stop mesafesi %{trade['risk_pct']:.1f})\n"
-            f"Hedefler: {target_text}\n"
-            f"RSI(14) 1H: {rsi_text} | Hacim: {r['volume_ratio']:.2f}x\n"
-            f"1H değişim: {r['change_1h']:+.2f}% | 24H: {r['change_24h']:+.2f}%\n\n"
-            f"Formasyonlar (1H): {Scanner._pattern_text(r.get('patterns', []))}\n\n"
-            f"⬆️ Üst likidite/direnç adayları: {above}\n"
-            f"⬇️ Alt likidite/destek adayları: {below}\n"
-            f"Yakın destek: {Scanner._level_text(levels['support'])}\n"
-            f"Yakın direnç: {Scanner._level_text(levels['resistance'])}\n\n"
-            f"Teyitler:\n{reason_text}\n\n"
-            "Sinyal koşulları: 1H trend + kırılım/devam hacmi + 15m teyit + aşırı yükseliş filtresi. "
-            "Likidite seviyeleri teknik tahmindir; gerçek tasfiye emirleri değildir."
+            f"📍 ASTRA {side} — {r['symbol'].replace('_','')}\n"
+            f"GİRİŞ: {entry:.8g}\n"
+            f"STOP: {stop:.8g}\n"
+            f"HEDEFLER: {target_text}\n"
+            f"Risk mesafesi: %{trade.get('risk_pct', 0):.1f}\n\n"
+            "GELİŞME: Pozisyon takipte. Hedef/stop durumu değiştikçe güncelleme yapılır.\n"
+            "SONUÇ: Kapanış gerçekleştiğinde net sonuç ayrıca bildirilir."
         )
