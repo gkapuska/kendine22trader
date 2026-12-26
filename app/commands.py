@@ -97,11 +97,11 @@ class Commands:
                 vols = [float(c.get("amount") or c.get("vol") or 0) for c in closed]
                 start = closes[-61] if len(closes) >= 61 else closes[0]
                 rise = (closes[-1] / start - 1) * 100 if start else 0
-                positive = sum(1 for a, b in zip(closes[-10:], closes[-9:]) if b > a)
+                positive = sum(1 for a, b in zip(closes[-61:], closes[-60:]) if b > a)
                 recent_vol = sum(vols[-3:]) / 3 if len(vols) >= 3 else 0
                 prior_vol = sum(vols[-15:-3]) / 12 if len(vols) >= 15 else 0
                 depletion = recent_vol / prior_vol if prior_vol > 0 else 1
-                if rise >= 20 and positive >= 6 and depletion <= 0.75:
+                if rise >= 20 and positive >= 36 and depletion <= 0.75:
                     found.append((rise, depletion, item, closes[-1]))
             except Exception as exc:
                 log.warning("Tepe avcısı %s skipped: %s", item["symbol"], exc)
