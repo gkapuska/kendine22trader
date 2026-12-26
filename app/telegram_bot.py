@@ -48,21 +48,19 @@ class TelegramBot:
 
     def set_commands(self):
         commands = [
+            {"command": "analiz", "description": "Coin teknik analizi"},
+            {"command": "analizlong", "description": "Açık LONG pozisyon analizi"},
+            {"command": "analizshort", "description": "Açık SHORT pozisyon analizi"},
             {"command": "radar", "description": "Genel sinyal taraması"},
             {"command": "long", "description": "LONG fırsat taraması"},
             {"command": "short", "description": "SHORT fırsat taraması"},
-            {"command": "analiz", "description": "Coin teknik analizi"},
-                        {"command": "analizlong", "description": "Açık LONG pozisyon analizi"},
-            {"command": "analizshort", "description": "Açık SHORT pozisyon analizi"},
-            {"command": "rsi", "description": "RSI haritası"},
-            {"command": "map", "description": "RSI haritası (eski komut)"},
-            {"command": "rsimap", "description": "RSI haritası (eski komut) "},
-            {"command": "hacim", "description": "Hacim radar özeti"},
+            {"command": "rsimap", "description": "RSI haritası"},
+            {"command": "hacim", "description": "Hacim taraması"},
             {"command": "24syukselen", "description": "24 saat en çok yükselenler"},
             {"command": "24sdusen", "description": "24 saat en çok düşenler"},
             {"command": "durum", "description": "Bot durumu"},
-            {"command": "performans", "description": "Kalıcı sinyal başarı raporu"},
-            {"command": "yardim", "description": "Komut listesi"},
+            {"command": "performans", "description": "Sinyal performans raporu"},
+            {"command": "yardim", "description": "Aktif komut listesi"},
         ]
         return self._request("setMyCommands", json={"commands": commands}, timeout=15)
 
