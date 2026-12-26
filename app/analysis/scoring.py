@@ -3,11 +3,11 @@ from app.analysis.levels import ema, liquidity_levels
 
 RSI_PERIOD = 14
 DEFAULT_TIMEFRAME = "1H"
-MIN_VOLUME_RATIO = 1.05
-MIN_BREAKOUT_ATR = 0.10
-MAX_STOP_DISTANCE_PCT = 12.0
-MIN_TP1_R_MULTIPLE = 1.0
-MIN_OPPOSING_LEVEL_GAP_PCT = 1.0
+MIN_VOLUME_RATIO = 0.75
+MIN_BREAKOUT_ATR = 0.05
+MAX_STOP_DISTANCE_PCT = 18.0
+MIN_TP1_R_MULTIPLE = 0.7
+MIN_OPPOSING_LEVEL_GAP_PCT = 0.5
 
 
 def _pivot_trade_levels(side, entry, stop, levels):
@@ -31,6 +31,12 @@ def _pivot_trade_levels(side, entry, stop, levels):
             break
     # If structural pivots run out after TP1, extend the ladder with transparent
     # risk-multiple projections. These are calculated objectives, not claimed pivots.
+    if not targets and risk > 0:
+        for multiple in (1.2, 2.0, 3.0):
+            price = entry - risk * multiple if side == "SHORT" else entry + risk * multiple
+            targets.append({"price": price, "label": f"{multiple:.1f}R hesaplanan hedef", "r_multiple": multiple})
+            if len(targets) == 3:
+                break
     if targets and risk > 0:
         for multiple in (3.0, 4.0):
             price = entry - risk * multiple if side == "SHORT" else entry + risk * multiple
@@ -241,7 +247,7 @@ def _pattern_scan(candles):
 def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_candles=None):
     # Exclude the still-forming 1h candle from every indicator and trigger.
     candles = _closed(candles)
-    if len(candles) < 105:
+    if len(candles) < 55:
         return None
     closes = [float(c["close"]) for c in candles]
     highs = [float(c["high"]) for c in candles]
@@ -272,13 +278,13 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
     close_strength_short = (highs[-1] - last) / candle_range
     volume_breakout_long = (
         last > max(highs[-6:-1])
-        and vol_ratio >= 1.6
+        and vol_ratio >= 1.25
         and close_strength_long >= 0.72
         and (last - max(highs[-6:-1])) >= 0.05 * atr_value
     )
     volume_breakout_short = (
         last < min(lows[-6:-1])
-        and vol_ratio >= 1.6
+        and vol_ratio >= 1.25
         and close_strength_short >= 0.72
         and (min(lows[-6:-1]) - last) >= 0.05 * atr_value
     )
@@ -302,19 +308,19 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
     long_overextended = (r is not None and r > 88) or ema_extension_atr > 4.0
     long_valid = (
         not long_overextended
-        and trend_long and (confirm_long or breakout_long or volume_breakout_long or continuation_long)
-        and (breakout_long or volume_breakout_long or continuation_long)
+        and trend_long
+        and (confirm_long or breakout_long or volume_breakout_long or continuation_long)
         and vol_ratio >= MIN_VOLUME_RATIO
-        and r is not None and 40 <= r <= 88
-        and change_1h >= 0.0
+        and r is not None and 35 <= r <= 90
+        and change_1h >= -0.15
         and (resistance_gap is None or resistance_gap >= MIN_OPPOSING_LEVEL_GAP_PCT)
     )
     short_valid = (
-        trend_short and (confirm_short or breakout_short or continuation_short)
-        and (breakout_short or continuation_short)
+        trend_short
+        and (confirm_short or breakout_short or volume_breakout_short or continuation_short)
         and vol_ratio >= MIN_VOLUME_RATIO
-        and r is not None and 20 <= r <= 62
-        and change_1h <= 0.0
+        and r is not None and 10 <= r <= 65
+        and change_1h <= 0.15
         and (support_gap is None or support_gap >= MIN_OPPOSING_LEVEL_GAP_PCT)
     )
 
@@ -353,10 +359,10 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
     elif continuation_short:
         short_score += 25
         short_reasons.append("Devam yapısı: " + continuation_short_text)
-    if r is not None and 50 <= r <= 70:
+    if r is not None and 45 <= r <= 75:
         long_score += 15
         long_reasons.append(f"RSI(14) {r:.1f}: sağlıklı pozitif momentum")
-    if r is not None and 30 <= r <= 50:
+    if r is not None and 25 <= r <= 55:
         short_score += 15
         short_reasons.append(f"RSI(14) {r:.1f}: negatif momentum")
     if confirm_long:
