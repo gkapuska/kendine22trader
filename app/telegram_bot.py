@@ -62,6 +62,7 @@ class TelegramBot:
             {"command": "24syukselen", "description": "24 saat en çok yükselenler"},
             {"command": "24sdusen", "description": "24 saat en çok düşenler"},
             {"command": "durum", "description": "Bot durumu"},
+            {"command": "performans", "description": "Kalıcı sinyal başarı raporu"},
             {"command": "yardim", "description": "Komut listesi"},
         ]
         return self._request("setMyCommands", json={"commands": commands}, timeout=15)
