@@ -88,16 +88,6 @@ class Scanner:
         return [(x["move_abs"], x["turnover"], x["symbol"], x["move"]) for x in selected[:SCAN_UNIVERSE_LIMIT]]
     def scan_once(self, side_filter=None):
         tickers = self.exchange.tickers()
-        # Fresh ticker snapshot is also used to invalidate stale ZIP breakouts.
-        ticker_prices = {}
-        for ticker in tickers:
-            symbol = ticker.get("symbol", "")
-            try:
-                px = float(ticker.get("lastPrice") or ticker.get("last") or 0)
-                if px > 0:
-                    ticker_prices[symbol] = px
-            except (TypeError, ValueError):
-                pass
         candidates = self._universe(tickers)
         log.info("Altcoin potansiyel tarama evreni: %s coin (mega-cap hariç, genişletilmiş volatilite + işlem yapılabilir hacim).", len(candidates))
         selected_symbols = {item[2] for item in candidates}
@@ -157,6 +147,16 @@ class Scanner:
                 log.warning("%s taraması atlandı: %s", symbol, exc)
             time.sleep(0.2)
 
+        # Keep monitoring open paper signals even if a coin leaves today's scan universe.
+        for open_symbol in self.performance.open_symbols():
+            if open_symbol in closed_candles:
+                continue
+            try:
+                open_candles = self.exchange.analysis_klines(open_symbol, "Min60", 3)
+                if len(open_candles) >= 2:
+                    closed_candles[open_symbol] = open_candles[-2]
+            except Exception as exc:
+                log.warning("Açık sinyal mum verisi alınamadı %s: %s", open_symbol, exc)
         resolved = self.performance.evaluate_open_signals(closed_candles)
         if resolved:
             log.info("Performans takipçisi %s sinyali sonuçlandırdı.", resolved)
