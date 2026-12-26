@@ -3,7 +3,6 @@ from collections import Counter
 from app import config
 from app.exchange.mexc_client import MexcClient
 from app.analysis.scoring import evaluate
-from app.analysis.volume_breakout import evaluate_volume_breakout
 from app.utils.state import allowed_signal
 from app.performance import PerformanceStore
 
@@ -121,7 +120,6 @@ class Scanner:
                      symbol, move, turnover)
 
         signals = []
-        zip_signals = []
         analyzed = 0
         rejected = Counter()
         closed_candles = {}
@@ -134,28 +132,6 @@ class Scanner:
                 candles_15m = self.exchange.analysis_klines(symbol, "Min15", 100)
                 result = evaluate(symbol, candles_1h, {}, timeframe=SCAN_TIMEFRAME,
                                   confirm_candles=candles_15m)
-                zip_result = evaluate_volume_breakout(candles_1h[:-1])
-                if zip_result and zip_result.get("side") and (
-                    side_filter is None or side_filter == zip_result["side"]
-                ):
-                    # A breakout is not actionable after price has fallen back
-                    # through its boundary or drifted materially from its close.
-                    live_price = ticker_prices.get(symbol)
-                    entry = float(zip_result.get("entry") or zip_result.get("price") or 0)
-                    side = zip_result["side"]
-                    boundary = float(zip_result["channel_high"] if side == "LONG" else zip_result["channel_low"])
-                    stale = live_price is None or entry <= 0
-                    if not stale:
-                        drift_pct = abs(live_price / entry - 1) * 100
-                        failed_breakout = live_price <= boundary if side == "LONG" else live_price >= boundary
-                        stale = drift_pct > 0.75 or failed_breakout
-                        if stale:
-                            log.info(
-                                "ZIP breakout invalidated %s %s: entry=%.8g live=%.8g drift=%.2f%% boundary=%.8g",
-                                symbol, side, entry, live_price, drift_pct, boundary,
-                            )
-                    if not stale:
-                        zip_signals.append((symbol, side, zip_result))
                 if not result:
                     continue
                 analyzed += 1
@@ -200,7 +176,7 @@ class Scanner:
                     targets = trade.get("targets", [])
                     target = targets[0].get("price") if targets else None
                     self.performance.record_signal(
-                        symbol=symbol, side=side, strategy="trend_v1", timeframe=SCAN_TIMEFRAME,
+                        symbol=symbol, side=side, strategy="astra_unified_v1", timeframe=SCAN_TIMEFRAME,
                         entry=result["price"], stop=result["long_sl" if side == "LONG" else "short_sl"],
                         target=target, rsi_value=result.get("rsi"), volume_value=result.get("volume_ratio"),
                         snapshot={"score": score, "change_1h": result.get("change_1h"), "change_24h": result.get("change_24h")},
@@ -210,38 +186,11 @@ class Scanner:
                     time.sleep(3.2)
                 except Exception as exc:
                     log.warning("%s %s Telegram send failed: %s", symbol, side, exc)
-        zip_sent = 0
-        # ZIP strategy shares this scanner and Telegram client; it never starts
-        # a second getUpdates poller or a parallel bot process.
-        if config.AUTO_SIGNALS_ENABLED and side_filter != "ACCUMULATION":
-            for symbol, side, item in sorted(
-                zip_signals, key=lambda x: x[2].get("volume_ratio", 0), reverse=True
-            ):
-                if zip_sent >= 2:
-                    break
-                clean = symbol.replace("_", "")
-                if not allowed_signal(f"ZIP:{side[0]}:{clean}", price=item["entry"], atr=item["atr"]):
-                    continue
-                topic = config.LONG_TOPIC_ID if side == "LONG" else config.SHORT_TOPIC_ID
-                try:
-                    self.bot.send(self.format_zip_signal(symbol, item), topic)
-                    self.performance.record_signal(
-                        symbol=symbol, side=side, strategy="zip_breakout_v1", timeframe=SCAN_TIMEFRAME,
-                        entry=item["entry"], stop=item["stop"], target=item["tp1"],
-                        volume_value=item.get("volume_ratio"),
-                        snapshot={"kind": item.get("kind"), "risk_pct": item.get("risk_pct"), "pressure_proxy": item.get("pressure_proxy")},
-                        source_key=f"zip_breakout_v1:{symbol}:{side}:{closed_candles.get(symbol, {}).get('time')}"
-                    )
-                    zip_sent += 1
-                    time.sleep(3.2)
-                except Exception as exc:
-                    log.warning("ZIP %s %s Telegram send failed: %s", symbol, side, exc)
 
         summary = (
             f"Veri kaynağı: {self.exchange.provider or 'bilinmiyor'}\n"
             f"İncelenen: {analyzed}/{len(candidates)} sözleşme\n"
             f"Teyitli aday: {len(signals)} (gönderilen {sent}; tarama başına üst sınır {MAX_SIGNALS_PER_SCAN})\n"
-            f"ZIP hacim/kırılım: {len(zip_signals)} aday (gönderilen {zip_sent}; sınır 2)"
         )
         log.info("Tarama tamamlandı: %s incelenen/%s evren, %s teyitli aday, %s sinyal.", analyzed, len(candidates), len(signals), sent)
         if rejected:
@@ -263,21 +212,6 @@ class Scanner:
             f"• {p['name']} — {p['bias']} | Durum: {p['status']} | "
             f"Boyun/çizgi: {p['level']:.8g} | Fiyat: {p['price']:.8g} | {p['detail']}"
             for p in patterns[:4]
-        )
-
-    @staticmethod
-    def format_zip_signal(symbol, item):
-        side = item["side"]
-        emoji = "🟢" if side == "LONG" else "🔴"
-        return (
-            f"{emoji} ZIP HACİM/KIRILIM — {symbol.replace('_', '')} {side}\n"
-            f"Referans giriş: {item['entry']:.8g}\n"
-            f"Stop: {item['stop']:.8g} (%{item['risk_pct']:.2f} mesafe)\n"
-            f"TP1: {item['tp1']:.8g} (1.5R) | TP2: {item['tp2']:.8g} (3R)\n"
-            f"Kanal: {item['channel_low']:.8g} – {item['channel_high']:.8g} "
-            f"(%{item['channel_width_pct']:.2f})\n"
-            f"Hacim: {item['volume_ratio']:.2f}x | Kırılım mumu kapanış konumu: %{item.get('breakout_close_location_pct', 0):.0f} | Mum baskısı proxy: {item['pressure_proxy']:+.2f}\n"
-            "Bu ek stratejinin referans seviyeleridir; emir gönderilmez. Mum baskısı gerçek CVD değildir."
         )
 
     @staticmethod
