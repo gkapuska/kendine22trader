@@ -56,6 +56,19 @@ class PerformanceStore:
             log.exception("Sinyal veritabanına kaydedilemedi: %s %s", symbol, side)
             return None
 
+    def open_symbols(self):
+        """Return every symbol with an unresolved paper signal."""
+        if not self.enabled:
+            return []
+        try:
+            with self._connect() as conn:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT DISTINCT symbol FROM signals WHERE status='OPEN'")
+                    return [row[0] for row in cur.fetchall()]
+        except Exception:
+            log.exception("Açık sinyal sembolleri okunamadı.")
+            return []
+
     def evaluate_open_signals(self, candle_map):
         """Resolve against completed OHLC candles; if TP and SL hit in one candle, assume SL first."""
         if not self.enabled or not candle_map:
@@ -137,13 +150,13 @@ class PerformanceStore:
                     )
                     strategies = cur.fetchall()
             lines = [
-                "📊 LONGSHORT — KALICI PERFORMANS",
+                "📊 ASTRA — KALICI PERFORMANS",
                 f"Toplam kayıt: {total} | Açık: {opened}",
                 f"Tamamlanan: {closed} | Kazanan: {wins} | Kaybeden: {losses}",
                 f"Başarı oranı: %{rate:.1f}" if closed else "Başarı oranı: Henüz ölçülemedi (tamamlanmış sinyal yok)",
                 f"Net toplam getiri: %{float(net_sum):+.2f} | İşlem başı ortalama: %{float(net_avg):+.2f}",
                 "",
-                "Strateji kırılımı:"
+                "Motor:"
             ]
             if strategies:
                 for name, sw, sl, so in strategies:
