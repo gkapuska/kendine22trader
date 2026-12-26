@@ -1,38 +1,79 @@
-import logging, threading, time
-from http.server import BaseHTTPRequestHandler, HTTPServer
+import hashlib
+import hmac
+import json
+import logging
+import os
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
 from app import config
-from app.telegram_bot import TelegramBot, TelegramPollingConflict
+from app.telegram_bot import TelegramBot
 from app.scanner import Scanner
 from app.commands import Commands
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-class HealthHandler(BaseHTTPRequestHandler):
-    def do_GET(self):
-        if self.path not in ("/health", "/"):
-            self.send_response(404); self.end_headers(); return
-        self.send_response(200)
-        self.send_header("Content-Type", "text/plain; charset=utf-8")
-        self.end_headers()
-        self.wfile.write(b"ok")
-    def do_HEAD(self):
-        self.send_response(200); self.end_headers()
-    def log_message(self, *args):
-        pass
-
-def health_server():
-    HTTPServer(("0.0.0.0", int(__import__("os").getenv("PORT", "10000"))), HealthHandler).serve_forever()
 
 def main():
     bot = TelegramBot()
-    try:
-        bot.set_commands()
-        logging.info("Telegram komut menüsü güncellendi.")
-    except Exception:
-        logging.exception("Telegram komut menüsü güncellenemedi")
+    bot.set_commands()
     scanner = Scanner(bot)
     commands = Commands(bot, scanner)
-    threading.Thread(target=health_server, daemon=True).start()
+
+    # Telegram webhooks replace long polling: during a Render rolling deploy,
+    # Telegram has exactly one active webhook and no competing getUpdates loops.
+    webhook_secret = hashlib.sha256(config.BOT_TOKEN.encode("utf-8")).hexdigest()
+
+    class Handler(BaseHTTPRequestHandler):
+        def _reply(self, status, body=b"ok"):
+            self.send_response(status)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            if self.path in ("/health", "/"):
+                self._reply(200)
+            else:
+                self._reply(404, b"not found")
+
+        def do_HEAD(self):
+            self._reply(200 if self.path in ("/health", "/") else 404, b"")
+
+        def do_POST(self):
+            if self.path != "/telegram":
+                self._reply(404, b"not found")
+                return
+            supplied = self.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
+            if not hmac.compare_digest(supplied, webhook_secret):
+                self._reply(403, b"forbidden")
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0 or length > 1_000_000:
+                    self._reply(400, b"invalid body")
+                    return
+                update = json.loads(self.rfile.read(length))
+                message = update.get("message") if isinstance(update, dict) else None
+                if message:
+                    try:
+                        commands.handle(message)
+                    except Exception:
+                        # A malformed command must not make Telegram retry it forever.
+                        logging.exception("Telegram update işlenemedi")
+                self._reply(200)
+            except Exception:
+                logging.exception("Telegram webhook isteği çözümlenemedi")
+                self._reply(400, b"bad request")
+
+        def log_message(self, *args):
+            pass
+
+    port = int(os.getenv("PORT", "10000"))
+    server = ThreadingHTTPServer(("0.0.0.0", port), Handler)
+    server.daemon_threads = True
 
     def scan_loop():
         while True:
@@ -44,15 +85,9 @@ def main():
                 logging.exception("Tarama döngüsü hatası")
             time.sleep(config.SCAN_INTERVAL_MINUTES * 60)
 
-    threading.Thread(target=scan_loop, daemon=True).start()
-    logging.info("Telegram bot başlatıldı.")
-    while True:
-        try:
-            bot.poll(commands.handle)
-        except TelegramPollingConflict:
-            # During a rolling deploy, the old poller must not reconnect after 409.
-            logging.warning("Telegram polling başka bir örneğe geçti; bu eski örnek kapanıyor.")
-            return
-        except Exception:
-            logging.exception("Telegram polling hatası")
-            time.sleep(5)
+    threading.Thread(target=scan_loop, daemon=True, name="market-scanner").start()
+
+    public_url = os.getenv("RENDER_EXTERNAL_URL", "https://kendine22trader.onrender.com").rstrip("/")
+    bot.set_webhook(public_url + "/telegram", webhook_secret)
+    logging.info("Tek Telegram webhook dinleyicisi hazır; polling kapalı.")
+    server.serve_forever()
