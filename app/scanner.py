@@ -8,8 +8,9 @@ from app.performance import PerformanceStore
 
 log = logging.getLogger(__name__)
 SCAN_TIMEFRAME = "1H"
-MIN_SIGNAL_SCORE = 45
-MAX_SIGNALS_PER_SCAN = 10
+MIN_SIGNAL_SCORE = 65
+MAX_SIGNALS_PER_SCAN = 1
+MAX_SIGNALS_PER_DAY = 6
 SCAN_UNIVERSE_LIMIT = 600
 MIN_TURNOVER_USDT = 10_000
 # Non-crypto / tokenized equity and index contracts must never enter this bot.
@@ -130,15 +131,6 @@ class Scanner:
                 if not result:
                     continue
                 analyzed += 1
-                # Independent 15m momentum lane catches early moves before 1H alignment.
-                # Reuses already-fetched closed candles; no extra MEXC request.
-                fast_result = None
-                if len(candles_15m) >= 56:
-                    try:
-                        fast_result = evaluate(symbol, candles_15m, {}, timeframe="15m",
-                                               confirm_candles=[])
-                    except Exception as fast_exc:
-                        log.debug("%s 15m hızlı analiz atlandı: %s", symbol, fast_exc)
                 if not result["long_valid"]:
                     rejected.update(result.get("long_diagnostics", [])[:3])
                 if not result["short_valid"]:
@@ -157,11 +149,6 @@ class Scanner:
                     signals.append((result["long_score"], symbol, "LONG", result))
                 if side_filter in (None, "SHORT") and result["short_valid"] and result["short_score"] >= MIN_SIGNAL_SCORE:
                     signals.append((result["short_score"], symbol, "SHORT", result))
-                if fast_result:
-                    if side_filter in (None, "LONG") and fast_result["long_valid"] and fast_result["long_score"] >= MIN_SIGNAL_SCORE:
-                        signals.append((fast_result["long_score"], symbol, "LONG", fast_result))
-                    if side_filter in (None, "SHORT") and fast_result["short_valid"] and fast_result["short_score"] >= MIN_SIGNAL_SCORE:
-                        signals.append((fast_result["short_score"], symbol, "SHORT", fast_result))
             except Exception as exc:
                 log.warning("%s taraması atlandı: %s", symbol, exc)
             time.sleep(0.2)
@@ -188,8 +175,11 @@ class Scanner:
         signals = sorted(best.values(), key=lambda item: item[0], reverse=True)
         sent = 0
         if side_filter != "ACCUMULATION":
+            daily_count = self.performance.count_today_signals()
+            daily_remaining = max(0, MAX_SIGNALS_PER_DAY - daily_count)
+            scan_limit = min(MAX_SIGNALS_PER_SCAN, daily_remaining)
             for score, symbol, side, result in signals:
-                if sent >= MAX_SIGNALS_PER_SCAN:
+                if sent >= scan_limit:
                     break
                 clean = symbol.replace("_", "")
                 if not allowed_signal(f"{side[0]}:{clean}", price=result["price"], atr=result["atr"]):
@@ -215,9 +205,9 @@ class Scanner:
         summary = (
             f"Veri kaynağı: {self.exchange.provider or 'bilinmiyor'}\n"
             f"İncelenen: {analyzed}/{len(candidates)} sözleşme\n"
-            f"Teyitli aday: {len(signals)} (gönderilen {sent}; tarama başına üst sınır {MAX_SIGNALS_PER_SCAN})\n"
+            f"Teyitli 1S aday: {len(signals)} (gönderilen {sent}; tarama başına {MAX_SIGNALS_PER_SCAN}, günlük kalan {max(0, MAX_SIGNALS_PER_DAY - daily_count - sent)})\n"
         )
-        log.info("Tarama tamamlandı: %s incelenen/%s evren, %s teyitli aday, %s sinyal.", analyzed, len(candidates), len(signals), sent)
+        log.info("Tarama tamamlandı: %s incelenen/%s evren, %s teyitli 1S aday, %s sinyal (günlük %s/%s).", analyzed, len(candidates), len(signals), sent, daily_count + sent, MAX_SIGNALS_PER_DAY)
         if rejected:
             log.info("En sık eleme nedenleri: %s", " | ".join(f"{reason}: {count}" for reason, count in rejected.most_common(8)))
         return summary
