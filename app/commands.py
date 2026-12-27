@@ -224,6 +224,8 @@ class Commands:
         try:
             if command in ("/analizlong", "/analizshort"):
                 answer = self.analyze_position(command, args)
+            elif command == "/performans":
+                answer = self.scanner.performance.performance_report()
             elif command == "/rsimap":
                 answer = self.build_rsi_map()
             elif command == "/tepeavcisi":
