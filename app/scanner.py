@@ -201,11 +201,11 @@ class Scanner:
                     targets = trade.get("targets", [])
                     target = targets[0].get("price") if targets else None
                     self.performance.record_signal(
-                        symbol=symbol, side=side, strategy="astra_unified_v1", timeframe=SCAN_TIMEFRAME,
+                        symbol=symbol, side=side, strategy="gencay_unified_v1", timeframe=result.get("timeframe", SCAN_TIMEFRAME),
                         entry=result["price"], stop=result["long_sl" if side == "LONG" else "short_sl"],
                         target=target, rsi_value=result.get("rsi"), volume_value=result.get("volume_ratio"),
                         snapshot={"score": score, "change_1h": result.get("change_1h"), "change_24h": result.get("change_24h")},
-                        source_key=f"astra_unified_v1:{symbol}:{side}:{result.get('trigger_time')}"
+                        source_key=f"gencay_unified_v1:{symbol}:{side}:{result.get('trigger_time')}"
                     )
                     sent += 1
                     time.sleep(3.2)
@@ -250,7 +250,7 @@ class Scanner:
             for i, item in enumerate(targets, 1)
         ) or "Henüz doğrulanmış hedef yok"
         return (
-            f"📍 ASTRA {side} — {r['symbol'].replace('_','')}\n"
+            f"📍 GENCAY {side} — {r['symbol'].replace('_','')}\n"
             f"GİRİŞ: {entry:.8g}\n"
             f"STOP: {stop:.8g}\n"
             f"HEDEFLER: {target_text}\n"
