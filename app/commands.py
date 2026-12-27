@@ -77,7 +77,7 @@ class Commands:
         if not rows:
             return "Şu an güçlü RSI koşulunu sağlayan yeterli coin bulunamadı. Düşük RSI'lı coinler özellikle listelenmez."
         provider = getattr(self.scanner.exchange, "provider", "piyasa verisi")
-        lines = [f"📈 ASTRA RSI MOMENTUM LİSTESİ · {provider}",
+        lines = [f"📈 GENCAY RSI MOMENTUM LİSTESİ · {provider}",
                  "Yalnızca güçlü RSI'lı coinler · 1S RSI'ya göre sıralı", ""]
         for i, (r1h, r4h, r15, item) in enumerate(rows[:15], 1):
             lines.append(f"{i}. {item['symbol'].replace('_USDT','')}  | RSI 15dk {r15:.0f} · 1S {r1h:.0f} · 4S {r4h:.0f} | 24S {item['change']:+.1f}% | Hacim {item['turnover']:,.0f}$")
@@ -108,7 +108,7 @@ class Commands:
         found.sort(key=lambda x: (x[1], -x[0]))
         if not found:
             return "Tepe avcısı: Son yaklaşık 10 günlük yükseliş ve hacim zayıflaması koşullarını birlikte sağlayan coin bulunamadı."
-        lines = ["🪤 ASTRA TEPE AVCISI", "10 günlük yükseliş + son mumlarda hacim zayıflaması izleniyor.", ""]
+        lines = ["🪤 GENCAY TEPE AVCISI", "10 günlük yükseliş + son mumlarda hacim zayıflaması izleniyor.", ""]
         for i, (rise, depletion, item, price) in enumerate(found[:12], 1):
             lines.append(f"{i}. {item['symbol'].replace('_USDT','')} | 10G yükseliş: yaklaşık %{rise:.1f} | Hacim oranı: {depletion:.2f}x | Fiyat: {price:.8g} | 24S hacim: {item['turnover']:,.0f}$")
         lines.append("\nBunlar SHORT izleme adaylarıdır; düşüş teyidi ve uygun stop oluşmadan işlem sinyali sayılmaz.")
@@ -144,7 +144,7 @@ class Commands:
         found.sort(key=lambda x: (x[0], x[4]), reverse=True)
         if not found:
             return "Akümülasyon taraması: Haftalık sıkışma, üst banda yakınlık ve hacim artışı koşullarını birlikte sağlayan coin bulunamadı."
-        lines = ["🧱 ASTRA AKÜMÜLASYON RADARI", "Yaklaşık 30 günlük 4S yapı · sıkışma + hacim artışı + üst bant teyidi", ""]
+        lines = ["🧱 GENCAY AKÜMÜLASYON RADARI", "Yaklaşık 30 günlük 4S yapı · sıkışma + hacim artışı + üst bant teyidi", ""]
         for i, (vr, rng, item, price, pos) in enumerate(found[:12], 1):
             lines.append(f"{i}. {item['symbol'].replace('_USDT','')} | Hacim artışı: {vr:.2f}x | 30G bant: %{rng:.1f} | Bant konumu: %{pos*100:.0f} | Fiyat: {price:.8g} | 24S hacim: {item['turnover']:,.0f}$")
         lines.append("\nBunlar LONG hazırlık adaylarıdır; kırılımın kapanışla teyidi olmadan pump garantisi veya giriş sinyali değildir.")
@@ -161,7 +161,7 @@ class Commands:
         candles_1h = self.scanner.exchange.analysis_klines(symbol, "Min60", 150)
         candles_15m = self.scanner.exchange.analysis_klines(symbol, "Min15", 100)
         try:
-            candles_4h = self.scanner.exchange.analysis_klines(symbol, "Hour4", 120)
+            candles_4h = self.scanner.exchange.analysis_klines(symbol, "Hour4", 240)
         except Exception:
             candles_4h = []
         result = evaluate(symbol, candles_1h, {}, confirm_candles=candles_15m)
