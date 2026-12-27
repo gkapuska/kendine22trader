@@ -43,6 +43,7 @@ class TelegramBot:
         self._request("setMyDescription", json={"description": "GENCAY — MEXC Futures LONG/SHORT sinyal ve pozisyon takip botu."})
         self._request("setMyShortDescription", json={"short_description": "GENCAY MEXC Futures sinyal botu"})
         commands = [
+            {"command": "performans", "description": "Sinyal başarı oranı ve net sanal performans"},
             {"command": "analizlong", "description": "Açık LONG pozisyonunu ve stop riskini değerlendir"},
             {"command": "analizshort", "description": "Açık SHORT pozisyonunu ve stop riskini değerlendir"},
             {"command": "rsimap", "description": "Güçlü RSI momentum coinlerini göster"},
