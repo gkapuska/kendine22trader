@@ -150,7 +150,7 @@ class PerformanceStore:
                     )
                     strategies = cur.fetchall()
             lines = [
-                "📊 ASTRA — KALICI PERFORMANS",
+                "📊 GENCAY — KALICI PERFORMANS",
                 f"Toplam kayıt: {total} | Açık: {opened}",
                 f"Tamamlanan: {closed} | Kazanan: {wins} | Kaybeden: {losses}",
                 f"Başarı oranı: %{rate:.1f}" if closed else "Başarı oranı: Henüz ölçülemedi (tamamlanmış sinyal yok)",
