@@ -142,46 +142,44 @@ class PerformanceStore:
             with self._connect() as conn:
                 with conn.cursor() as cur:
                     cur.execute(
-                        """SELECT COUNT(*),
-                           COUNT(*) FILTER (WHERE status='OPEN'),
-                           COUNT(*) FILTER (WHERE status='WIN'),
-                           COUNT(*) FILTER (WHERE status='LOSS')
-                           FROM signals"""
+                        """SELECT s.strategy,
+                           COUNT(*) AS total,
+                           COUNT(*) FILTER (WHERE s.status='OPEN') AS opened,
+                           COUNT(*) FILTER (WHERE s.status='WIN') AS wins,
+                           COUNT(*) FILTER (WHERE s.status='LOSS') AS losses,
+                           COALESCE(SUM(r.net_return_pct),0) AS net_sum,
+                           COALESCE(AVG(r.net_return_pct),0) AS net_avg
+                           FROM signals s LEFT JOIN signal_results r ON r.signal_id=s.id
+                           GROUP BY s.strategy ORDER BY s.strategy"""
                     )
-                    total, opened, wins, losses = cur.fetchone()
-                    cur.execute(
-                        """SELECT COALESCE(SUM(net_return_pct),0),
-                           COALESCE(AVG(net_return_pct),0)
-                           FROM signal_results"""
-                    )
-                    net_sum, net_avg = cur.fetchone()
-                    closed = wins + losses
-                    rate = (wins / closed * 100) if closed else 0
-                    cur.execute(
-                        """SELECT strategy, COUNT(*) FILTER (WHERE status='WIN'),
-                           COUNT(*) FILTER (WHERE status='LOSS'),
-                           COUNT(*) FILTER (WHERE status='OPEN')
-                           FROM signals GROUP BY strategy ORDER BY strategy"""
-                    )
-                    strategies = cur.fetchall()
-            lines = [
-                "📊 GENCAY — KALICI PERFORMANS",
-                f"Toplam kayıt: {total} | Açık: {opened}",
-                f"Tamamlanan: {closed} | Kazanan: {wins} | Kaybeden: {losses}",
-                f"Başarı oranı: %{rate:.1f}" if closed else "Başarı oranı: Henüz ölçülemedi (tamamlanmış sinyal yok)",
-                f"Net toplam getiri: %{float(net_sum):+.2f} | İşlem başı ortalama: %{float(net_avg):+.2f}",
-                "",
-                "Motor:"
-            ]
-            if strategies:
-                for name, sw, sl, so in strategies:
-                    n = sw + sl
-                    sr = sw / n * 100 if n else 0
-                    lines.append(f"• {name}: {sw}K/{sl}Z/{so} açık | başarı %{sr:.1f}" if n else f"• {name}: henüz tamamlanmış sonuç yok ({so} açık)")
+                    rows = cur.fetchall()
+            stats = {row[0]: row[1:] for row in rows}
+            current = stats.get("gencay_unified_v1")
+            lines = ["📊 GENCAY — GÜNCEL MOTOR PERFORMANSI"]
+            if current:
+                total, opened, wins, losses, net_sum, net_avg = current
+                closed = wins + losses
+                rate = wins / closed * 100 if closed else 0
+                lines.extend([
+                    f"GENCAY: {total} kayıt | Açık: {opened}",
+                    f"Kapanan: {closed} | Kazanan: {wins} | Kaybeden: {losses}",
+                    f"Başarı oranı: %{rate:.1f}" if closed else "Başarı oranı: Henüz ölçülemedi",
+                    f"Net sanal getiri: %{float(net_sum):+.2f} | Kapanan işlem ortalaması: %{float(net_avg):+.2f}",
+                ])
             else:
-                lines.append("Henüz sinyal kaydı yok.")
-            lines.append("\nNot: Bu sanal sinyal performansıdır; gerçek emir/kâr değildir.")
-            return "\n".join(lines)
+                lines.append("GENCAY motoru için henüz kayıt bulunmuyor.")
+            lines.extend(["", "GEÇMİŞ MOTOR KAYITLARI (GENCAY BAŞARISINA DAHİL DEĞİL):"])
+            legacy = [(name, values) for name, values in stats.items() if name != "gencay_unified_v1"]
+            if legacy:
+                for name, values in legacy:
+                    total, opened, wins, losses, net_sum, net_avg = values
+                    closed = wins + losses
+                    rate = wins / closed * 100 if closed else 0
+                    lines.append(f"• {name}: {wins}K/{losses}Z/{opened} açık | başarı %{rate:.1f} | net sanal %{float(net_sum):+.2f}")
+            else:
+                lines.append("Eski motor kaydı yok.")
+            lines.append("\\nNot: Bunlar sanal sinyal sonuçlarıdır; gerçek emir/kâr değildir. Başarı oranı kapanan işlemler üzerinden hesaplanır.")
+            return "\\n".join(lines)
         except Exception:
             log.exception("Performans raporu okunamadı.")
             return "⚠️ Performans veritabanı okunamadı; hata loglandı."
