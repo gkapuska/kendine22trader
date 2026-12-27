@@ -484,6 +484,22 @@ def analyze_open_position(result, side, entry, candles_4h=None, current_price=No
     below = unique_levels([dict(x, label=x.get("label", "1H")) for x in below], descending=True)
     above = unique_levels([dict(x, label=x.get("label", "1H")) for x in above])
     atr_value = float(result.get("atr") or current * 0.01)
+    closed_4h = _closed(candles_4h or [])
+    closes_4h = [float(c["close"]) for c in closed_4h]
+    ema200_4h = ema(closes_4h, 200) if len(closes_4h) >= 200 else None
+    ema50_4h = ema(closes_4h, 50) if len(closes_4h) >= 50 else None
+    last_4h_close = closes_4h[-1] if closes_4h else None
+    ema200_break_confirmed = bool(
+        ema200_4h is not None and last_4h_close is not None
+        and (last_4h_close < ema200_4h if side == "SHORT" else last_4h_close > ema200_4h)
+    )
+    runner_stop = None
+    if closed_4h and ema200_break_confirmed:
+        last_candle = closed_4h[-1]
+        runner_stop = (
+            float(last_candle["high"]) + 0.25 * atr_value if side == "SHORT"
+            else float(last_candle["low"]) - 0.25 * atr_value
+        )
 
     if side == "SHORT":
         opposing = next((x for x in above if float(x["price"]) > current), None)
@@ -532,6 +548,10 @@ def analyze_open_position(result, side, entry, candles_4h=None, current_price=No
     return {
         "side": side, "entry": float(entry), "current": current,
         "pnl_pct": pnl_pct, "stop": structural_stop,
+        "ema200_4h": ema200_4h, "ema50_4h": ema50_4h,
+        "last_4h_close": last_4h_close,
+        "ema200_break_confirmed": ema200_break_confirmed,
+        "runner_stop": runner_stop,
         "stop_vs_entry_pct": locked_pct, "targets": targets,
         "momentum": momentum, "score": score,
         "rsi": result.get("rsi"), "change_1h": result.get("change_1h"),
