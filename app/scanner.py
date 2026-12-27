@@ -174,6 +174,7 @@ class Scanner:
                 best[key] = item
         signals = sorted(best.values(), key=lambda item: item[0], reverse=True)
         sent = 0
+        daily_count = 0
         if side_filter != "ACCUMULATION":
             daily_count = self.performance.count_today_signals()
             daily_remaining = max(0, MAX_SIGNALS_PER_DAY - daily_count)
