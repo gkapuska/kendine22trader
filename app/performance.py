@@ -63,7 +63,7 @@ class PerformanceStore:
         try:
             with self._connect() as conn:
                 with conn.cursor() as cur:
-                    cur.execute("SELECT COUNT(*) FROM signals WHERE created_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'")
+                    cur.execute("SELECT COUNT(*) FROM signals WHERE created_at >= date_trunc('day', now() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul'")
                     row = cur.fetchone()
                     return int(row[0] or 0)
         except Exception:
