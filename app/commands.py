@@ -187,6 +187,14 @@ class Commands:
                       if dangerous else "SHORT yapısı şimdilik korunuyor; stopu yukarı gevşetme, yalnızca aşağı taşı.")
             stop_advice = "Stopu" + (f" {stop:.8g} seviyesine yaklaştırmayı değerlendir." if stop < entry else f" {stop:.8g} seviyesinin altına taşımak için teyit bekle.")
             danger_word = "⚠️ DİKKAT" if dangerous else "✅ ŞİMDİLİK KORUNUYOR"
+        if p.get("ema200_break_confirmed") and p.get("runner_stop"):
+            runner = float(p["runner_stop"])
+            stop = min(stop, runner) if side == "SHORT" else max(stop, runner)
+            stop_advice = f"4S EMA200 kırılımı kapanışla teyitli. Kalan pozisyon için iz süren stop: {stop:.8g}."
+        elif p.get("ema200_4h") is not None:
+            stop_advice += f" | 4S EMA200: {p['ema200_4h']:.8g}; kapanış teyidi bekleniyor."
+        else:
+            stop_advice += " | 4S EMA200 için 200 kapanmış MEXC mumu henüz yok."
         target_lines = "\n".join(f"• {x['price']:.8g}" for x in p["targets"][:3]) or "• Yakın doğrulanmış hedef yok."
         return (
             f"📍 {symbol.replace('_','')} — {side} POZİSYON KONTROLÜ\n"
