@@ -56,6 +56,21 @@ class PerformanceStore:
             log.exception("Sinyal veritabanına kaydedilemedi: %s %s", symbol, side)
             return None
 
+    def count_today_signals(self):
+        """Count today's persisted signals in UTC to enforce a durable daily cap."""
+        if not self.enabled:
+            return 0
+        try:
+            with self._connect() as conn:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT COUNT(*) FROM signals WHERE created_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'")
+                    row = cur.fetchone()
+                    return int(row[0] or 0)
+        except Exception:
+            log.exception("Günlük sinyal sayısı okunamadı.")
+            # Fail closed: if the durable cap cannot be checked, do not send new trades.
+            return 10**9
+
     def open_symbols(self):
         """Return every symbol with an unresolved paper signal."""
         if not self.enabled:
