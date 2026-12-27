@@ -496,9 +496,11 @@ def analyze_open_position(result, side, entry, candles_4h=None, current_price=No
     runner_stop = None
     if closed_4h and ema200_break_confirmed:
         last_candle = closed_4h[-1]
+        # Use 4H ATR for a 4H trailing stop; do not mix it with the 1H ATR.
+        atr_4h = float(four_hour.get("atr") or atr_value)
         runner_stop = (
-            float(last_candle["high"]) + 0.25 * atr_value if side == "SHORT"
-            else float(last_candle["low"]) - 0.25 * atr_value
+            float(last_candle["high"]) + 0.25 * atr_4h if side == "SHORT"
+            else float(last_candle["low"]) - 0.25 * atr_4h
         )
 
     if side == "SHORT":
