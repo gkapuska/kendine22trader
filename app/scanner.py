@@ -10,8 +10,8 @@ log = logging.getLogger(__name__)
 SCAN_TIMEFRAME = "1H"
 MIN_SIGNAL_SCORE = 45
 MAX_SIGNALS_PER_SCAN = 10
-SCAN_UNIVERSE_LIMIT = min(max(config.MAX_COINS, 350), 350)
-MIN_TURNOVER_USDT = max(25_000, config.MIN_TURNOVER_USDT)
+SCAN_UNIVERSE_LIMIT = 600
+MIN_TURNOVER_USDT = 10_000
 # Non-crypto / tokenized equity and index contracts must never enter this bot.
 NON_CRYPTO_MARKERS = (
     "STOCK", "EQUITY", "SHARE", "ETF", "INDEX", "NASDAQ", "NYSE",
@@ -65,15 +65,15 @@ class Scanner:
             if abs(move) > 100:
                 continue
             eligible.append({"symbol": symbol, "turnover": turnover, "move": move, "move_abs": abs(move)})
-        # Reserve 100 slots for the strongest 24h movers (both directions).
+        # Reserve 250 slots for the strongest 24h movers (both directions).
         # Rank these by absolute price move first, not by turnover, so a fast
         # dump/pump cannot be crowded out by quieter high-volume contracts.
         movers = sorted(
-            (x for x in eligible if x["move_abs"] >= 8.0),
+            (x for x in eligible if x["move_abs"] >= 4.0),
             key=lambda x: (x["move_abs"], x["turnover"]),
             reverse=True,
         )
-        mover_quota = min(100, SCAN_UNIVERSE_LIMIT)
+        mover_quota = min(250, SCAN_UNIVERSE_LIMIT)
         selected = movers[:mover_quota]
         used = {x["symbol"] for x in selected}
         remaining = [x for x in eligible if x["symbol"] not in used]
@@ -130,6 +130,15 @@ class Scanner:
                 if not result:
                     continue
                 analyzed += 1
+                # Independent 15m momentum lane catches early moves before 1H alignment.
+                # Reuses already-fetched closed candles; no extra MEXC request.
+                fast_result = None
+                if len(candles_15m) >= 56:
+                    try:
+                        fast_result = evaluate(symbol, candles_15m, {}, timeframe="15m",
+                                               confirm_candles=[])
+                    except Exception as fast_exc:
+                        log.debug("%s 15m hızlı analiz atlandı: %s", symbol, fast_exc)
                 if not result["long_valid"]:
                     rejected.update(result.get("long_diagnostics", [])[:3])
                 if not result["short_valid"]:
@@ -148,6 +157,11 @@ class Scanner:
                     signals.append((result["long_score"], symbol, "LONG", result))
                 if side_filter in (None, "SHORT") and result["short_valid"] and result["short_score"] >= MIN_SIGNAL_SCORE:
                     signals.append((result["short_score"], symbol, "SHORT", result))
+                if fast_result:
+                    if side_filter in (None, "LONG") and fast_result["long_valid"] and fast_result["long_score"] >= MIN_SIGNAL_SCORE:
+                        signals.append((fast_result["long_score"], symbol, "LONG", fast_result))
+                    if side_filter in (None, "SHORT") and fast_result["short_valid"] and fast_result["short_score"] >= MIN_SIGNAL_SCORE:
+                        signals.append((fast_result["short_score"], symbol, "SHORT", fast_result))
             except Exception as exc:
                 log.warning("%s taraması atlandı: %s", symbol, exc)
             time.sleep(0.2)
@@ -165,7 +179,13 @@ class Scanner:
         resolved = self.performance.evaluate_open_signals(closed_candles)
         if resolved:
             log.info("Performans takipçisi %s sinyali sonuçlandırdı.", resolved)
-        signals.sort(key=lambda item: item[0], reverse=True)
+        # Keep the strongest timeframe result per symbol and direction.
+        best = {}
+        for item in signals:
+            key = (item[1], item[2])
+            if key not in best or item[0] > best[key][0]:
+                best[key] = item
+        signals = sorted(best.values(), key=lambda item: item[0], reverse=True)
         sent = 0
         if side_filter != "ACCUMULATION":
             for score, symbol, side, result in signals:
