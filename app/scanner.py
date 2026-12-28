@@ -44,6 +44,12 @@ MEGACAP_SYMBOLS = {
 class Scanner:
     def __init__(self, bot):
         self.bot = bot
+        self.started_at = time.time()
+        self.scan_count = 0
+        self.last_scan_at = None
+        self.last_scan_universe = 0
+        self.last_scan_analyzed = 0
+        self.last_radar_stats = {}
         self.exchange = MexcClient()
         self.performance = PerformanceStore()
         self.performance.initialize()
@@ -90,6 +96,8 @@ class Scanner:
     def scan_once(self, side_filter=None):
         tickers = self.exchange.tickers()
         candidates = self._universe(tickers)
+        self.scan_count += 1
+        self.last_scan_universe = len(candidates)
         log.info("Altcoin potansiyel tarama evreni: %s coin (mega-cap hariç, genişletilmiş volatilite + işlem yapılabilir hacim).", len(candidates))
         selected_symbols = {item[2] for item in candidates}
         missed_movers = []
@@ -208,6 +216,8 @@ class Scanner:
             f"İncelenen: {analyzed}/{len(candidates)} sözleşme\n"
             f"Teyitli 1S aday: {len(signals)} (gönderilen {sent}; tarama başına {MAX_SIGNALS_PER_SCAN}, günlük kalan {max(0, MAX_SIGNALS_PER_DAY - daily_count - sent)})\n"
         )
+        self.last_scan_at = time.time()
+        self.last_scan_analyzed = analyzed
         log.info("Tarama tamamlandı: %s incelenen/%s evren, %s teyitli 1S aday, %s sinyal (günlük %s/%s).", analyzed, len(candidates), len(signals), sent, daily_count + sent, MAX_SIGNALS_PER_DAY)
         if rejected:
             log.info("En sık eleme nedenleri: %s", " | ".join(f"{reason}: {count}" for reason, count in rejected.most_common(8)))
