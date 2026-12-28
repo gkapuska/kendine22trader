@@ -123,6 +123,16 @@ class MexcClient:
             raise MexcError(f"{symbol} MEXC mum verisi yetersiz: {len(rows)} sağlam kayıt (gereken {minimum}).")
         return rows[-int(limit):]
 
+    def order_book(self, symbol, limit=30):
+        """Return a timestamped live MEXC Futures order-book snapshot."""
+        payload = self._json(f"/api/v1/contract/depth/{symbol}", {"limit": int(limit)})
+        if not isinstance(payload, dict) or payload.get("success") is not True:
+            raise MexcError(f"{symbol} MEXC emir defteri alınamadı.")
+        data = payload.get("data")
+        if not isinstance(data, dict) or not isinstance(data.get("asks"), list) or not isinstance(data.get("bids"), list):
+            raise MexcError(f"{symbol} MEXC emir defteri verisi eksik.")
+        return data
+
     def analysis_klines(self, symbol, interval="Min60", limit=150):
         rows = self._mexc_klines(symbol, interval, limit)
         self.analysis_provider = "MEXC Futures"
