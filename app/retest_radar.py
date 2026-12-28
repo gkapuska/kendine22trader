@@ -198,7 +198,7 @@ class RetestRadar:
         baseline = sum(volumes[-21:-1]) / 20 if len(volumes) >= 21 else 0
         return volumes[-1] / baseline if baseline > 0 else 0
 
-    def _new_breakout(self, symbol, rows, candle_time):
+    def _new_breakout(self, symbol, rows, candle_time, turnover_24h):
         if len(rows) < 35:
             return None
         last = rows[-1]
@@ -222,7 +222,7 @@ class RetestRadar:
         return {"symbol": symbol, "side": side, "phase": "BREAKOUT",
                 "level": level, "retest_extreme": None, "retest_trigger": None,
                 "breakout_time": candle_time, "last_candle_time": candle_time,
-                "volume_ratio": volume_ratio}
+                "volume_ratio": volume_ratio, "turnover_24h_usdt": turnover_24h}
 
     def _paper_signal(self, state, candle, volume_ratio):
         side = state["side"]
@@ -303,6 +303,22 @@ class RetestRadar:
 
         states = self._states()
         active = {(s, d): v for (s, d), v in states.items()}
+        # Keep watching a valid breakout even if turnover/momentum temporarily
+        # falls below the admission threshold for brand-new candidates.
+        selected_symbols = {item[2] for item in selected}
+        ticker_by_symbol = {str(t.get("symbol") or ""): t for t in self.scanner.exchange.tickers()}
+        for watch_symbol, _side in states:
+            if watch_symbol in selected_symbols or not is_crypto_contract(watch_symbol):
+                continue
+            ticker = ticker_by_symbol.get(watch_symbol)
+            if not ticker:
+                continue
+            watch_turnover = _num(ticker.get("amount24"))
+            watch_move = _num(ticker.get("riseFallRate"))
+            if abs(watch_move) <= 1:
+                watch_move *= 100
+            selected.append((watch_turnover, abs(watch_move), watch_symbol))
+            selected_symbols.add(watch_symbol)
         scanned = retests = signals = 0
         for turnover, move, symbol in selected:
             try:
@@ -361,7 +377,7 @@ class RetestRadar:
                         self._save(updated)
                         active[(symbol, state["side"])] = updated
                 else:
-                    candidate = self._new_breakout(symbol, rows, candle_time)
+                    candidate = self._new_breakout(symbol, rows, candle_time, turnover)
                     if candidate:
                         self._save(candidate)
                         active[(symbol, candidate["side"])] = candidate
