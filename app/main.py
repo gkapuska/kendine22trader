@@ -82,7 +82,7 @@ def main():
                 logging.info("Tarama başladı.")
                 scanner.scan_once()
                 try:
-                    run_market_radar(scanner)
+                    scanner.last_radar_stats = run_market_radar(scanner)
                 except Exception:
                     logging.exception("Haftalık/tepe likidite radarı hatası")
                 logging.info("Tarama tamamlandı.")
