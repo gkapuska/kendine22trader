@@ -16,6 +16,7 @@ def _float(name, default):
 def _bool(name, default="false"):
     return os.getenv(name, default).strip().lower() in ("1", "true", "yes", "on")
 
+BOT_VERSION = "GENCAY-2026.12.28-radar"
 BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "-1004499951553").strip()
 LONG_TOPIC_ID = _int("TELEGRAM_LONG_TOPIC_ID", 67700)
