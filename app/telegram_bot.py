@@ -51,6 +51,10 @@ class TelegramBot:
             except Exception as exc:
                 log.warning("Telegram profil bilgisi güncellenemedi (%s); çalışma devam ediyor: %s", method, exc)
         commands = [
+            {"command": "durum", "description": "GENCAY sürüm, çalışma süresi ve tarama durumu"},
+            {"command": "hacim", "description": "MEXC 24 saatlik en yüksek hacimli coinler"},
+            {"command": "24syukselen", "description": "MEXC 24 saatte en çok yükselen coinler"},
+            {"command": "24sdusen", "description": "MEXC 24 saatte en çok düşen coinler"},
             {"command": "performans", "description": "Sinyal başarı oranı ve net sanal performans"},
             {"command": "analizlong", "description": "Açık LONG pozisyonunu ve stop riskini değerlendir"},
             {"command": "analizshort", "description": "Açık SHORT pozisyonunu ve stop riskini değerlendir"},
