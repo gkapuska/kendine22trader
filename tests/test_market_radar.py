@@ -1,7 +1,9 @@
+import unittest
+
 from app.market_radar import analyze_weekly_pullback, summarize_order_book
 
 
-def _candles():
+def candles_fixture():
     rows = []
     for i in range(42):
         close = 100 + i * 0.7
@@ -13,15 +15,10 @@ def _candles():
             "low": close - 1.0,
             "vol": 100,
         })
-    # A closed upper-wick sweep beyond the prior 12-candle high.
     rows[-1].update({
-        "open": 128.0,
-        "close": 127.0,
-        "high": 136.0,
-        "low": 125.0,
-        "vol": 220,
+        "open": 128.0, "close": 127.0,
+        "high": 136.0, "low": 125.0, "vol": 220,
     })
-    # Add a still-forming candle; analysis must ignore it.
     rows.append({
         "time": 42 * 14400, "open": 127, "close": 129,
         "high": 130, "low": 126, "vol": 1,
@@ -29,34 +26,38 @@ def _candles():
     return rows
 
 
-def test_weekly_gainer_upper_wick_sweep_is_detected():
-    result = analyze_weekly_pullback(_candles())
-    assert result is not None
-    assert result["weekly_change"] >= 18
-    assert result["drawdown"] >= 2
-    assert result["swept_high"] is True
-    assert result["rejection"] is True
-    assert result["upper_wick_pct"] >= 30
+class MarketRadarTests(unittest.TestCase):
+    def test_weekly_gainer_upper_wick_sweep_is_detected(self):
+        result = analyze_weekly_pullback(candles_fixture())
+        self.assertIsNotNone(result)
+        self.assertGreaterEqual(result["weekly_change"], 18)
+        self.assertGreaterEqual(result["drawdown"], 2)
+        self.assertTrue(result["swept_high"])
+        self.assertTrue(result["rejection"])
+        self.assertGreaterEqual(result["upper_wick_pct"], 30)
+
+    def test_order_book_summary_uses_price_times_quantity(self):
+        book = {
+            "timestamp": 1760000000000,
+            "asks": [[101, 10, 1], [102.5, 5, 1]],
+            "bids": [[99, 8, 1], [97.5, 4, 1]],
+        }
+        result = summarize_order_book(book, 100)
+        self.assertEqual(result["ask_notional"], 1010 + 512.5)
+        self.assertEqual(result["bid_notional"], 792 + 390)
+        self.assertEqual(result["sell_wall_price"], 101)
+        self.assertEqual(result["sell_wall_usdt"], 1010)
+
+    def test_shallow_weekly_move_is_not_a_watch_candidate(self):
+        rows = candles_fixture()
+        for i, row in enumerate(rows[:-1]):
+            close = 100 + i * 0.2
+            row["close"] = close
+            row["open"] = close - 0.1
+            row["high"] = close + 0.5
+            row["low"] = close - 0.5
+        self.assertIsNone(analyze_weekly_pullback(rows))
 
 
-def test_order_book_summary_uses_price_times_quantity():
-    book = {
-        "timestamp": 1760000000000,
-        "asks": [[101, 10, 1], [102.5, 5, 1]],
-        "bids": [[99, 8, 1], [97.5, 4, 1]],
-    }
-    result = summarize_order_book(book, 100)
-    assert result["ask_notional"] == 1010 + 512.5
-    assert result["bid_notional"] == 792 + 390
-    assert result["sell_wall_price"] == 101
-    assert result["sell_wall_usdt"] == 1010
-
-
-def test_weekly_radar_ignores_unconfirmed_or_shallow_weekly_move():
-    rows = _candles()
-    for row in rows[:-1]:
-        row["close"] = 100 + (row["time"] / 14400) * 0.2
-        row["open"] = row["close"] - 0.1
-        row["high"] = row["close"] + 0.5
-        row["low"] = row["close"] - 0.5
-    assert analyze_weekly_pullback(rows) is None
+if __name__ == "__main__":
+    unittest.main()
