@@ -276,7 +276,8 @@ class RetestRadar:
         if not self.db_ready and not self.initialize():
             return {"scanned": 0, "watching": 0, "retests": 0, "signals": 0}
         tickers = []
-        for ticker in self.scanner.exchange.tickers():
+        raw_tickers = self.scanner.exchange.tickers()
+        for ticker in raw_tickers:
             symbol = str(ticker.get("symbol") or "")
             price = _num(ticker.get("lastPrice") or ticker.get("last"))
             turnover = _num(ticker.get("amount24"))
@@ -306,7 +307,7 @@ class RetestRadar:
         # Keep watching a valid breakout even if turnover/momentum temporarily
         # falls below the admission threshold for brand-new candidates.
         selected_symbols = {item[2] for item in selected}
-        ticker_by_symbol = {str(t.get("symbol") or ""): t for t in self.scanner.exchange.tickers()}
+        ticker_by_symbol = {str(t.get("symbol") or ""): t for t in raw_tickers}
         for watch_symbol, _side in states:
             if watch_symbol in selected_symbols or not is_crypto_contract(watch_symbol):
                 continue
@@ -384,7 +385,8 @@ class RetestRadar:
                         topic = config.LONG_TOPIC_ID if candidate["side"] == "LONG" else config.SHORT_TOPIC_ID
                         self.scanner.bot.send(
                             f"👀 GENCAY KIRILIM İZLEME — {symbol.replace('_','')} {candidate['side']}\n"
-                            f"Seviye: {candidate['level']:.8g} | Kapanış hacmi: {candidate['volume_ratio']:.2f}x\n"
+                            f"Seviye: {candidate['level']:.8g} | 24S işlem hacmi: {candidate['turnover_24h_usdt']:,.0f} USDT\n"
+                            f"15dk mum hacmi: {candidate['volume_ratio']:.2f}x\n"
                             "Kırılım görüldü; giriş yok. Retest ve devam teyidi bekleniyor.",
                             topic,
                         )
