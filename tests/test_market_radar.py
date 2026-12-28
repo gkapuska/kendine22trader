@@ -1,6 +1,6 @@
 import unittest
 
-from app.market_radar import analyze_weekly_pullback, summarize_order_book
+from app.market_radar import analyze_weekly_pullback, format_liquidation_zones, summarize_order_book
 
 
 def candles_fixture():
@@ -47,6 +47,15 @@ class MarketRadarTests(unittest.TestCase):
         self.assertEqual(result["bid_notional"], (792 + 392) * 0.1)
         self.assertEqual(result["sell_wall_price"], 101)
         self.assertEqual(result["sell_wall_usdt"], 101.0)
+
+
+    def test_liquidation_map_intensity_is_not_formatted_as_dollars(self):
+        text = format_liquidation_zones({
+            "above": [(1.25, 150.0)],
+            "below": [(1.10, 90.0)],
+        })
+        self.assertIn("1.25 (yoğunluk 150.0)", text)
+        self.assertNotIn("$", text)
 
     def test_shallow_weekly_move_is_not_a_watch_candidate(self):
         rows = candles_fixture()
