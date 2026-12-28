@@ -39,9 +39,17 @@ class TelegramBot:
         return payload.get("result")
 
     def set_commands(self):
-        self._request("setMyName", json={"name": "GENCAY"})
-        self._request("setMyDescription", json={"description": "GENCAY — MEXC Futures LONG/SHORT sinyal ve pozisyon takip botu."})
-        self._request("setMyShortDescription", json={"short_description": "GENCAY MEXC Futures sinyal botu"})
+        # Bot profile metadata is cosmetic. Telegram may rate-limit these calls;
+        # never let a profile update prevent the scanner/webhook from starting.
+        for method, payload in (
+            ("setMyName", {"name": "GENCAY"}),
+            ("setMyDescription", {"description": "GENCAY — MEXC Futures LONG/SHORT sinyal ve pozisyon takip botu."}),
+            ("setMyShortDescription", {"short_description": "GENCAY MEXC Futures sinyal botu"}),
+        ):
+            try:
+                self._request(method, json=payload)
+            except Exception as exc:
+                log.warning("Telegram profil bilgisi güncellenemedi (%s); çalışma devam ediyor: %s", method, exc)
         commands = [
             {"command": "performans", "description": "Sinyal başarı oranı ve net sanal performans"},
             {"command": "analizlong", "description": "Açık LONG pozisyonunu ve stop riskini değerlendir"},
@@ -58,18 +66,23 @@ class TelegramBot:
             {"type": "chat", "chat_id": int(config.CHAT_ID)},
             {"type": "chat_administrators", "chat_id": int(config.CHAT_ID)},
         ]
-        for scope in scopes:
-            self._request("deleteMyCommands", json={"scope": scope}, timeout=15)
-        for scope in scopes:
-            self._request("setMyCommands", json={"commands": commands, "scope": scope}, timeout=15)
-        actual = self._request(
-            "getMyCommands",
-            json={"scope": {"type": "chat", "chat_id": int(config.CHAT_ID)}},
-            timeout=15,
-        )
-        log.info("Telegram grup komut menüsü doğrulandı: %s",
-                 [item.get("command") for item in (actual or [])])
-        return actual
+        try:
+            for scope in scopes:
+                self._request("deleteMyCommands", json={"scope": scope}, timeout=15)
+            for scope in scopes:
+                self._request("setMyCommands", json={"commands": commands, "scope": scope}, timeout=15)
+            actual = self._request(
+                "getMyCommands",
+                json={"scope": {"type": "chat", "chat_id": int(config.CHAT_ID)}},
+                timeout=15,
+            )
+            log.info("Telegram grup komut menüsü doğrulandı: %s",
+                     [item.get("command") for item in (actual or [])])
+            return actual
+        except Exception:
+            # Menu synchronization is non-critical; keep the HTTP service and scan loop alive.
+            log.exception("Telegram komut menüsü güncellenemedi; bot taraması çalışmaya devam edecek.")
+            return []
 
     def set_webhook(self, url, secret):
         result = self._request("setWebhook", json={
