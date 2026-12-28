@@ -6,7 +6,6 @@ wall is not, by itself, a short entry or proof of liquidation activity.
 import logging
 import os
 import time
-import requests
 from datetime import datetime, timezone
 
 from app import config
@@ -147,6 +146,7 @@ def _coinglass_liquidation_zones(symbol, current_price):
         return None
     headers = {"CG-API-KEY": api_key, "accept": "application/json"}
     try:
+        import requests
         if not _CG_PAIR_CACHE or time.time() - _CG_PAIR_CACHE_AT > 3600:
             pairs_response = requests.get(
                 "https://open-api-v4.coinglass.com/api/futures/supported-exchange-pairs",
