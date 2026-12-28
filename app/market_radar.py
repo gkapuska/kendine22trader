@@ -168,8 +168,29 @@ def run_market_radar(scanner):
         except Exception as exc:
             log.debug("Haftalık radar %s atlandı: %s", symbol, exc)
 
-    # Emit only a few useful watch alerts; no market-order signal is generated.
+    # Weekly gainers in a controlled correction remain on watch even before a
+    # rejection wick appears. Keep this lane separate from actionable SHORTs.
     sent = 0
+    rejection_symbols = {x[0] for x in rejections}
+    for symbol, s, turnover, day_move, book, ticker in sorted(
+        (x for x in watches if x[0] not in rejection_symbols),
+        key=lambda x: (x[1]["weekly_change"], x[1]["drawdown"]), reverse=True
+    )[:3]:
+        if not allowed_signal(f"gencay_weekly_watch:{symbol}", price=s["price"]):
+            continue
+        message = (
+            f"👀 GENCAY HAFTALIK TAKİP — {symbol.replace('_','')}\n"
+            f"7G yükseliş: %{s['weekly_change']:.1f} | Zirveden düzeltme: %{s['drawdown']:.1f}\n"
+            f"Son fiyat: {s['price']:.8g} | 4S EMA20: {s['ema20']:.8g}\n"
+            "Durum: Haftalık yükseliş sonrası kontrollü düzeltme izleniyor. "
+            "Henüz tepe reddi veya SHORT sinyali yok; yeniden ivmelenme ve aşağı kırılım takip edilecek."
+        )
+        try:
+            bot.send(message, config.SHORT_TOPIC_ID)
+            sent += 1
+        except Exception:
+            log.exception("Haftalık izleme Telegram gönderimi başarısız: %s", symbol)
+
     for symbol, s, turnover, day_move, book, ticker in sorted(
         rejections, key=lambda x: (x[1]["weekly_change"], x[1]["upper_wick_pct"]), reverse=True
     )[:5]:
