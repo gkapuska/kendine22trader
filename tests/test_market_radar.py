@@ -5,7 +5,7 @@ from app.market_radar import analyze_weekly_pullback, summarize_order_book
 
 def candles_fixture():
     rows = []
-    for i in range(42):
+    for i in range(50):
         close = 100 + i * 0.7
         rows.append({
             "time": i * 14400,
@@ -20,7 +20,7 @@ def candles_fixture():
         "high": 136.0, "low": 125.0, "vol": 220,
     })
     rows.append({
-        "time": 42 * 14400, "open": 127, "close": 129,
+        "time": 50 * 14400, "open": 127, "close": 129,
         "high": 130, "low": 126, "vol": 1,
     })
     return rows
