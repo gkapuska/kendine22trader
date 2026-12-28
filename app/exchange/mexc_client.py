@@ -21,6 +21,7 @@ class MexcClient:
         self.analysis_provider = "MEXC Futures"
         self._contracts_cache = None
         self._contracts_cache_at = 0
+        self._contract_size_cache = {}
         self._last_request_at = 0.0
         self._blocked_until = 0.0
 
@@ -122,6 +123,23 @@ class MexcClient:
         if len(rows) < minimum:
             raise MexcError(f"{symbol} MEXC mum verisi yetersiz: {len(rows)} sağlam kayıt (gereken {minimum}).")
         return rows[-int(limit):]
+
+    def contract_size(self, symbol):
+        """Return the base-asset size represented by one MEXC futures contract."""
+        cached = self._contract_size_cache.get(symbol)
+        if cached and time.time() - cached[1] < 3600:
+            return cached[0]
+        payload = self._json("/api/v1/contract/detail/country", {"symbol": symbol})
+        data = payload.get("data") if isinstance(payload, dict) else None
+        if isinstance(data, list):
+            data = next((row for row in data if row.get("symbol") == symbol), None)
+        if not isinstance(data, dict) or data.get("symbol") != symbol:
+            raise MexcError(f"{symbol} kontrat büyüklüğü alınamadı.")
+        size = float(data.get("contractSize") or 0)
+        if size <= 0:
+            raise MexcError(f"{symbol} contractSize geçersiz.")
+        self._contract_size_cache[symbol] = (size, time.time())
+        return size
 
     def order_book(self, symbol, limit=30):
         """Return a timestamped live MEXC Futures order-book snapshot."""
