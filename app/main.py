@@ -84,8 +84,8 @@ def main():
                 scanner.scan_once()
                 try:
                     market_stats = run_market_radar(scanner)
-                retest_stats = run_retest_radar(scanner)
-                scanner.last_radar_stats = {**market_stats, **{f'retest_{k}': v for k, v in retest_stats.items()}}
+                    retest_stats = run_retest_radar(scanner)
+                    scanner.last_radar_stats = {**market_stats, **{f'retest_{k}': v for k, v in retest_stats.items()}}
                 except Exception:
                     logging.exception("Haftalık/tepe likidite radarı hatası")
                 logging.info("Tarama tamamlandı.")
