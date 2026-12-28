@@ -12,6 +12,7 @@ from app.telegram_bot import TelegramBot
 from app.scanner import Scanner
 from app.commands import Commands
 from app.market_radar import run_market_radar
+from app.retest_radar import run_retest_radar
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
@@ -82,7 +83,9 @@ def main():
                 logging.info("Tarama başladı.")
                 scanner.scan_once()
                 try:
-                    scanner.last_radar_stats = run_market_radar(scanner)
+                    market_stats = run_market_radar(scanner)
+                retest_stats = run_retest_radar(scanner)
+                scanner.last_radar_stats = {**market_stats, **{f'retest_{k}': v for k, v in retest_stats.items()}}
                 except Exception:
                     logging.exception("Haftalık/tepe likidite radarı hatası")
                 logging.info("Tarama tamamlandı.")
