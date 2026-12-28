@@ -1,11 +1,14 @@
 import logging
+import time
+from datetime import datetime, timezone
 from app import config
+from app.market_radar import run_market_radar
 from app.scanner import is_crypto_contract
 from app.analysis.scoring import evaluate, analyze_open_position
 from app.analysis.indicators import rsi
 
 log = logging.getLogger(__name__)
-MIN_TURNOVER = 50_000
+MIN_TURNOVER = config.MIN_TURNOVER_USDT
 
 
 class Commands:
@@ -55,6 +58,56 @@ class Commands:
             if turnover >= min_turnover and price > 0 and abs(change) <= 200:
                 rows.append({"symbol": symbol, "turnover": turnover, "price": price, "change": change})
         return rows
+
+    def build_status(self):
+        uptime_hours = max(0, time.time() - getattr(self.scanner, "started_at", time.time())) / 3600
+        last_scan = getattr(self.scanner, "last_scan_at", None)
+        last_scan_text = datetime.fromtimestamp(last_scan, timezone.utc).strftime("%d.%m.%Y %H:%M UTC") if last_scan else "Henüz tamamlanmadı"
+        radar = getattr(self.scanner, "last_radar_stats", {}) or {}
+        return (
+            f"🟢 GENCAY DURUM\\n"
+            f"Sürüm: {config.BOT_VERSION}\\n"
+            f"Çalışma süresi: {uptime_hours:.2f} saat\\n"
+            f"Tamamlanan tarama: {getattr(self.scanner, 'scan_count', 0)}\\n"
+            f"Son tarama: {last_scan_text}\\n"
+            f"Tarama evreni: {getattr(self.scanner, 'last_scan_universe', 0)} coin | "
+            f"Analiz edilen: {getattr(self.scanner, 'last_scan_analyzed', 0)}\\n"
+            f"Minimum 24S işlem hacmi: {config.MIN_TURNOVER_USDT:,.0f} USDT\\n"
+            f"Haftalık/tepe radarı: {radar.get('scanned', 0)} coin | "
+            f"haftalık aday {radar.get('watches', 0)} | üst fitil {radar.get('rejections', 0)}"
+        )
+
+    def build_volume(self):
+        rows = sorted(self._eligible_tickers(), key=lambda x: x["turnover"], reverse=True)[:15]
+        if not rows:
+            return "Hacim listesi: Minimum işlem hacmi koşulunu sağlayan coin bulunamadı."
+        lines = ["💧 GENCAY MEXC 24S HACİM LİSTESİ", f"Minimum hacim: {config.MIN_TURNOVER_USDT:,.0f} USDT", ""]
+        for i, item in enumerate(rows, 1):
+            lines.append(
+                f"{i}. {item['symbol'].replace('_USDT','')} | "
+                f"Hacim {item['turnover']:,.0f}$ | 24S {item['change']:+.2f}% | "
+                f"Fiyat {item['price']:.8g}"
+            )
+        return "\\n".join(lines)
+
+    def build_24h_movers(self, direction):
+        rows = self._eligible_tickers()
+        if direction == "UP":
+            rows = sorted((x for x in rows if x["change"] > 0), key=lambda x: x["change"], reverse=True)
+            title = "🚀 GENCAY 24S EN ÇOK YÜKSELENLER"
+        else:
+            rows = sorted((x for x in rows if x["change"] < 0), key=lambda x: x["change"])
+            title = "🔻 GENCAY 24S EN ÇOK DÜŞENLER"
+        if not rows:
+            return "24S hareket listesi: Uygun coin bulunamadı."
+        lines = [title, f"Minimum hacim: {config.MIN_TURNOVER_USDT:,.0f} USDT", ""]
+        for i, item in enumerate(rows[:15], 1):
+            lines.append(
+                f"{i}. {item['symbol'].replace('_USDT','')} | "
+                f"24S {item['change']:+.2f}% | Hacim {item['turnover']:,.0f}$ | "
+                f"Fiyat {item['price']:.8g}"
+            )
+        return "\\n".join(lines)
 
     def build_rsi_map(self):
         candidates = sorted(self._eligible_tickers(), key=lambda x: (x["turnover"], abs(x["change"])), reverse=True)[:30]
@@ -224,12 +277,27 @@ class Commands:
         try:
             if command in ("/analizlong", "/analizshort"):
                 answer = self.analyze_position(command, args)
+            elif command == "/durum":
+                answer = self.build_status()
+            elif command == "/hacim":
+                answer = self.build_volume()
+            elif command == "/24syukselen":
+                answer = self.build_24h_movers("UP")
+            elif command == "/24sdusen":
+                answer = self.build_24h_movers("DOWN")
             elif command == "/performans":
                 answer = self.scanner.performance.performance_report()
             elif command == "/rsimap":
                 answer = self.build_rsi_map()
             elif command == "/tepeavcisi":
-                answer = self.build_top_hunter()
+                stats = run_market_radar(self.scanner)
+                self.scanner.last_radar_stats = stats
+                answer = (
+                    f"🪤 Tepe/likidite radarı tamamlandı.\\n"
+                    f"İncelenen: {stats['scanned']} | Haftalık düzeltme: {stats['watches']} | "
+                    f"Üst fitil reddi: {stats['rejections']} | Gönderilen uyarı: {stats['sent']}\\n"
+                    "Bu komut SHORT emri üretmez; yalnızca teyitli tepe reddi izleme uyarısı yollar."
+                )
             elif command == "/akumulasyon":
                 answer = self.build_accumulation()
             else:
