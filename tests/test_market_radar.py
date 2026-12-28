@@ -42,12 +42,12 @@ def test_weekly_gainer_upper_wick_sweep_is_detected():
 def test_order_book_summary_uses_price_times_quantity():
     book = {
         "timestamp": 1760000000000,
-        "asks": [[101, 10, 1], [103, 5, 1]],
-        "bids": [[99, 8, 1], [97, 4, 1]],
+        "asks": [[101, 10, 1], [102.5, 5, 1]],
+        "bids": [[99, 8, 1], [97.5, 4, 1]],
     }
     result = summarize_order_book(book, 100)
-    assert result["ask_notional"] == 1010 + 515
-    assert result["bid_notional"] == 792 + 388
+    assert result["ask_notional"] == 1010 + 512.5
+    assert result["bid_notional"] == 792 + 390
     assert result["sell_wall_price"] == 101
     assert result["sell_wall_usdt"] == 1010
 
