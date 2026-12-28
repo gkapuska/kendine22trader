@@ -91,6 +91,35 @@ def analyze_weekly_pullback(candles):
     }
 
 
+
+def analyze_intraday_wick(candles):
+    """Detect a closed 15m sweep of recent highs and the nearby base break."""
+    rows = candles[:-1] if candles else []
+    if len(rows) < 20:
+        return None
+    rows = rows[-20:]
+    highs = [_num(x.get("high")) for x in rows]
+    lows = [_num(x.get("low")) for x in rows]
+    closes = [_num(x.get("close")) for x in rows]
+    volumes = [_num(x.get("vol")) for x in rows]
+    last = rows[-1]
+    candle_range = max(highs[-1] - lows[-1], closes[-1] * 0.0001)
+    wick_ratio = (highs[-1] - max(_num(last.get("open")), closes[-1])) / candle_range
+    prior_high = max(highs[-13:-1])
+    swept_high = highs[-1] > prior_high and closes[-1] < prior_high
+    avg_volume = sum(volumes[-20:-1]) / 19 if len(volumes) >= 20 else 0
+    volume_ratio = volumes[-1] / avg_volume if avg_volume > 0 else 0
+    rejection = swept_high and wick_ratio >= 0.30 and (volume_ratio >= 1.15 or wick_ratio >= 0.48)
+    breakdown_level = min(lows[-4:-1])
+    return {
+        "rejection": rejection,
+        "upper_wick_pct": wick_ratio * 100,
+        "volume_ratio": volume_ratio,
+        "swept_high": swept_high,
+        "breakdown": closes[-1] < breakdown_level,
+        "breakdown_level": breakdown_level,
+    }
+
 def summarize_order_book(book, price, contract_size=None):
     """Summarize a current MEXC snapshot; convert contract counts only with contractSize."""
     if not isinstance(book, dict) or price <= 0:
@@ -267,8 +296,20 @@ def run_market_radar(scanner):
             setup = analyze_weekly_pullback(candles)
             if not setup or not setup["trend_intact"]:
                 continue
-            # Do not query the book for every contract; only after a weekly
-            # correction and a potential upper-wick rejection are found.
+            intraday_candles = exchange.analysis_klines(symbol, "Min15", 50)
+            intraday = analyze_intraday_wick(intraday_candles)
+            if intraday:
+                setup["intraday_breakdown"] = intraday["breakdown"]
+                setup["intraday_breakdown_level"] = intraday["breakdown_level"]
+                if intraday["rejection"] and not setup["rejection"]:
+                    setup["rejection"] = True
+                    setup["upper_wick_pct"] = intraday["upper_wick_pct"]
+                    setup["volume_ratio"] = intraday["volume_ratio"]
+                    setup["wick_timeframe"] = "15D"
+            if setup["rejection"] and not setup.get("wick_timeframe"):
+                setup["wick_timeframe"] = "4S"
+            # Query the live order book only after a weekly pullback and a
+            # confirmed closed-candle wick rejection.
             book_summary = None
             if setup["rejection"]:
                 book = exchange.order_book(symbol, limit=30)
@@ -340,14 +381,14 @@ def run_market_radar(scanner):
         message = (
             f"🪤 GENCAY TEPE / LİKİDİTE İZLEME — {symbol.replace('_','')}\n"
             f"7G yükseliş: %{s['weekly_change']:.1f} | Zirveden düzeltme: %{s['drawdown']:.1f}\n"
-            f"Son fiyat: {s['price']:.8g} | 4S üst fitil: %{s['upper_wick_pct']:.0f}\n"
+            f"Son fiyat: {s['price']:.8g} | {s.get('wick_timeframe','4S')} üst fitil: %{s['upper_wick_pct']:.0f}\n"
             f"Önceki tepe üstü süpürme: EVET | Hacim: {s['volume_ratio']:.2f}x\n"
             f"{book_text}\n"
             f"OI (kontrat): {oi:,.0f} | Fonlama: %{funding*100:.4f}\n"
-            f"Önceki 3 mum tabanı: {s['breakdown_level']:.8g}\n"
+            f"4S tabanı: {s['breakdown_level']:.8g} | 15D taban kırılımı: {'EVET' if s.get('intraday_breakdown') else 'HAYIR'}\n"
             f"{liquidation_text}\n\n"
             "DURUM: TEPE REDDİ İZLEME. Bu henüz SHORT sinyali değil. "
-            "SHORT için 4S/15D aşağı kırılım ve kapanış teyidi beklenir.\n"
+            "SHORT için 15D taban altı kapanış ve 4S trend kırılımı teyidi beklenir.\n"
             "Not: Emir defteri anlık ve çekilebilir; görünen satış kademesi likidasyon seviyesi değildir. "
             "Likidasyon haritası verisi olmadan bu bölge yalnızca fiyat/fitil kaynaklı tahmini stop havuzudur."
         )
