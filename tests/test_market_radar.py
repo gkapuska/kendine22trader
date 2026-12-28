@@ -40,11 +40,11 @@ class MarketRadarTests(unittest.TestCase):
         book = {
             "timestamp": 1760000000000,
             "asks": [[101, 10, 1], [102.5, 5, 1]],
-            "bids": [[99, 8, 1], [97.5, 4, 1]],
+            "bids": [[99, 8, 1], [98.0, 4, 1]],
         }
         result = summarize_order_book(book, 100)
         self.assertEqual(result["ask_notional"], 1010 + 512.5)
-        self.assertEqual(result["bid_notional"], 792 + 390)
+        self.assertEqual(result["bid_notional"], 792 + 392)
         self.assertEqual(result["sell_wall_price"], 101)
         self.assertEqual(result["sell_wall_usdt"], 1010)
 
