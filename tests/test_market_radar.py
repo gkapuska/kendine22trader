@@ -1,6 +1,6 @@
 import unittest
 
-from app.market_radar import analyze_weekly_pullback, format_liquidation_zones, summarize_order_book
+from app.market_radar import analyze_intraday_wick, analyze_weekly_pullback, format_liquidation_zones, summarize_order_book
 
 
 def candles_fixture():
@@ -48,6 +48,25 @@ class MarketRadarTests(unittest.TestCase):
         self.assertEqual(result["sell_wall_price"], 101)
         self.assertEqual(result["sell_wall_usdt"], 101.0)
 
+
+
+    def test_15m_upper_wick_sweep_is_detected(self):
+        rows = []
+        for i in range(20):
+            close = 10 + i * 0.1
+            rows.append({
+                "open": close - 0.02, "close": close,
+                "high": close + 0.05, "low": close - 0.05, "vol": 100,
+            })
+        rows[-1].update({
+            "open": 11.7, "close": 11.65,
+            "high": 12.0, "low": 11.5, "vol": 180,
+        })
+        rows.append({"open": 11.65, "close": 11.7, "high": 11.8, "low": 11.6, "vol": 1})
+        result = analyze_intraday_wick(rows)
+        self.assertTrue(result["swept_high"])
+        self.assertTrue(result["rejection"])
+        self.assertGreaterEqual(result["upper_wick_pct"], 30)
 
     def test_liquidation_map_intensity_is_not_formatted_as_dollars(self):
         text = format_liquidation_zones({
