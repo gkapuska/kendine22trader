@@ -42,11 +42,11 @@ class MarketRadarTests(unittest.TestCase):
             "asks": [[101, 10, 1], [102.5, 5, 1]],
             "bids": [[99, 8, 1], [98.0, 4, 1]],
         }
-        result = summarize_order_book(book, 100)
-        self.assertEqual(result["ask_notional"], 1010 + 512.5)
-        self.assertEqual(result["bid_notional"], 792 + 392)
+        result = summarize_order_book(book, 100, contract_size=0.1)
+        self.assertEqual(result["ask_notional"], (1010 + 512.5) * 0.1)
+        self.assertEqual(result["bid_notional"], (792 + 392) * 0.1)
         self.assertEqual(result["sell_wall_price"], 101)
-        self.assertEqual(result["sell_wall_usdt"], 1010)
+        self.assertEqual(result["sell_wall_usdt"], 101.0)
 
     def test_shallow_weekly_move_is_not_a_watch_candidate(self):
         rows = candles_fixture()
