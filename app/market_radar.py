@@ -4,6 +4,7 @@ This module deliberately emits WATCH alerts only. A wick or a visible order-book
 wall is not, by itself, a short entry or proof of liquidation activity.
 """
 import logging
+import time
 from datetime import datetime, timezone
 
 from app import config
@@ -13,7 +14,8 @@ log = logging.getLogger(__name__)
 
 MIN_WEEKLY_RISE_PCT = 18.0
 MIN_TURNOVER_USDT = 50_000
-MAX_SYMBOLS_PER_CYCLE = 55
+MAX_SYMBOLS_PER_CYCLE = 80
+ALWAYS_MOVERS_PER_CYCLE = 15
 MIN_CORRECTION_PCT = 2.0
 MAX_CORRECTION_PCT = 24.0
 
@@ -147,13 +149,27 @@ def run_market_radar(scanner):
         if abs(move) <= 1:
             move *= 100
         eligible.append((turnover, abs(move), symbol, t, price))
-    # Mix liquid contracts with fast movers so a quiet daily correction does
-    # not automatically remove a strong weekly coin from observation.
+    # Rotate through the complete liquid universe over successive scan
+    # cycles; reserve a small lane for the strongest current 24h movers.
     eligible.sort(key=lambda x: (x[0], x[1]), reverse=True)
-    selected = eligible[:MAX_SYMBOLS_PER_CYCLE]
+    if eligible:
+        cycle_seconds = max(300, int(config.SCAN_INTERVAL_MINUTES) * 60)
+        cycle = int(time.time() // cycle_seconds)
+        start = (cycle * MAX_SYMBOLS_PER_CYCLE) % len(eligible)
+        selected = [
+            eligible[(start + offset) % len(eligible)]
+            for offset in range(min(MAX_SYMBOLS_PER_CYCLE, len(eligible)))
+        ]
+    else:
+        selected = []
     selected_symbols = {x[2] for x in selected}
-    for item in sorted((x for x in eligible if x[2] not in selected_symbols), key=lambda x: x[1], reverse=True)[:20]:
-        selected.append(item)
+    movers = sorted(eligible, key=lambda x: x[1], reverse=True)
+    for item in movers:
+        if item[2] not in selected_symbols:
+            selected.append(item)
+            selected_symbols.add(item[2])
+        if len(selected) >= MAX_SYMBOLS_PER_CYCLE + ALWAYS_MOVERS_PER_CYCLE:
+            break
 
     watches, rejections = [], []
     for turnover, day_move, symbol, ticker, last_price in selected:
