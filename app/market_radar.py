@@ -1,0 +1,213 @@
+"""Weekly pullback and liquidity-sweep radar for MEXC Futures.
+
+This module deliberately emits WATCH alerts only. A wick or a visible order-book
+wall is not, by itself, a short entry or proof of liquidation activity.
+"""
+import logging
+from datetime import datetime, timezone
+
+from app import config
+from app.utils.state import allowed_signal
+
+log = logging.getLogger(__name__)
+
+MIN_WEEKLY_RISE_PCT = 18.0
+MIN_TURNOVER_USDT = 50_000
+MAX_SYMBOLS_PER_CYCLE = 55
+MIN_CORRECTION_PCT = 2.0
+MAX_CORRECTION_PCT = 24.0
+
+
+def _num(value, default=0.0):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _ema(values, period):
+    if len(values) < period:
+        return None
+    alpha = 2.0 / (period + 1)
+    value = sum(values[:period]) / period
+    for x in values[period:]:
+        value = alpha * x + (1 - alpha) * value
+    return value
+
+
+def analyze_weekly_pullback(candles):
+    """Use 42 closed 4h candles (~7 days), with no forming candle."""
+    rows = candles[:-1] if candles else []
+    if len(rows) < 42:
+        return None
+    rows = rows[-42:]
+    closes = [_num(x.get("close")) for x in rows]
+    highs = [_num(x.get("high")) for x in rows]
+    lows = [_num(x.get("low")) for x in rows]
+    volumes = [_num(x.get("vol")) for x in rows]
+    if min(closes) <= 0 or min(highs) <= 0:
+        return None
+
+    weekly_change = (closes[-1] / closes[0] - 1) * 100
+    swing_high = max(highs)
+    drawdown = (swing_high - closes[-1]) / swing_high * 100 if swing_high else 0
+    ema20 = _ema(closes, 20)
+    ema50 = _ema(closes, 42)  # long-window trend proxy over the full week
+    trend_intact = bool(ema20 and closes[-1] > ema20 * 0.96 and closes[-1] > ema50 * 0.94)
+    if weekly_change < MIN_WEEKLY_RISE_PCT or not (MIN_CORRECTION_PCT <= drawdown <= MAX_CORRECTION_PCT):
+        return None
+
+    # Detect an upper-wick rejection / stop sweep on the latest CLOSED 4h candle.
+    last = rows[-1]
+    candle_range = max(highs[-1] - lows[-1], closes[-1] * 0.0001)
+    upper_wick = highs[-1] - max(_num(last.get("open")), closes[-1])
+    wick_ratio = upper_wick / candle_range
+    prior_high = max(highs[-13:-1])
+    swept_high = highs[-1] > prior_high and closes[-1] < prior_high
+    avg_volume = sum(volumes[-21:-1]) / 20 if len(volumes) >= 21 else 0
+    volume_ratio = volumes[-1] / avg_volume if avg_volume > 0 else 0
+    rejection = swept_high and wick_ratio >= 0.30 and (volume_ratio >= 1.15 or wick_ratio >= 0.48)
+
+    # A short setup needs a later close below the prior 3-candle base.
+    breakdown_level = min(lows[-4:-1])
+    breakdown = closes[-1] < breakdown_level
+    return {
+        "weekly_change": weekly_change,
+        "drawdown": drawdown,
+        "swing_high": swing_high,
+        "price": closes[-1],
+        "ema20": ema20,
+        "trend_intact": trend_intact,
+        "upper_wick_pct": wick_ratio * 100,
+        "swept_high": swept_high,
+        "volume_ratio": volume_ratio,
+        "rejection": rejection,
+        "breakdown_level": breakdown_level,
+        "breakdown": breakdown,
+        "candle_time": int(_num(last.get("time"))),
+    }
+
+
+def summarize_order_book(book, price):
+    """Summarize a current MEXC snapshot; walls are transient displayed orders."""
+    if not isinstance(book, dict) or price <= 0:
+        return None
+    asks, bids = book.get("asks") or [], book.get("bids") or []
+    def rows(levels, side):
+        out = []
+        for item in levels:
+            try:
+                p, qty = float(item[0]), float(item[1])
+                if p <= 0 or qty <= 0:
+                    continue
+                if abs(p / price - 1) <= 0.025:
+                    out.append((p, p * qty))
+            except (TypeError, ValueError, IndexError):
+                continue
+        return out
+    ask_rows, bid_rows = rows(asks, "ask"), rows(bids, "bid")
+    ask_notional = sum(x[1] for x in ask_rows)
+    bid_notional = sum(x[1] for x in bid_rows)
+    wall = max(ask_rows, key=lambda x: x[1]) if ask_rows else None
+    stamp = int(_num(book.get("timestamp")))
+    age_seconds = max(0, (datetime.now(timezone.utc).timestamp() * 1000 - stamp) / 1000) if stamp else None
+    return {
+        "ask_notional": ask_notional,
+        "bid_notional": bid_notional,
+        "sell_buy_ratio": ask_notional / bid_notional if bid_notional else None,
+        "sell_wall_price": wall[0] if wall else None,
+        "sell_wall_usdt": wall[1] if wall else None,
+        "timestamp": stamp,
+        "age_seconds": age_seconds,
+    }
+
+
+def run_market_radar(scanner):
+    """Scan liquid MEXC contracts for weekly gainers in correction and top wicks."""
+    exchange = scanner.exchange
+    bot = scanner.bot
+    tickers = exchange.tickers()
+    eligible = []
+    for t in tickers:
+        symbol = str(t.get("symbol") or "")
+        if not symbol.endswith("_USDT"):
+            continue
+        turnover = _num(t.get("amount24") or t.get("amount"))
+        price = _num(t.get("lastPrice") or t.get("last"))
+        if turnover < MIN_TURNOVER_USDT or price <= 0:
+            continue
+        move = _num(t.get("riseFallRate"))
+        if abs(move) <= 1:
+            move *= 100
+        eligible.append((turnover, abs(move), symbol, t, price))
+    # Mix liquid contracts with fast movers so a quiet daily correction does
+    # not automatically remove a strong weekly coin from observation.
+    eligible.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    selected = eligible[:MAX_SYMBOLS_PER_CYCLE]
+    selected_symbols = {x[2] for x in selected}
+    for item in sorted((x for x in eligible if x[2] not in selected_symbols), key=lambda x: x[1], reverse=True)[:20]:
+        selected.append(item)
+
+    watches, rejections = [], []
+    for turnover, day_move, symbol, ticker, last_price in selected:
+        try:
+            candles = exchange.analysis_klines(symbol, "Hour4", 50)
+            setup = analyze_weekly_pullback(candles)
+            if not setup or not setup["trend_intact"]:
+                continue
+            # Do not query the book for every contract; only after a weekly
+            # correction and a potential upper-wick rejection are found.
+            book_summary = None
+            if setup["rejection"]:
+                book = exchange.order_book(symbol, limit=30)
+                book_summary = summarize_order_book(book, setup["price"])
+            item = (symbol, setup, turnover, day_move, book_summary, ticker)
+            watches.append(item)
+            if setup["rejection"]:
+                rejections.append(item)
+        except Exception as exc:
+            log.debug("Haftalık radar %s atlandı: %s", symbol, exc)
+
+    # Emit only a few useful watch alerts; no market-order signal is generated.
+    sent = 0
+    for symbol, s, turnover, day_move, book, ticker in sorted(
+        rejections, key=lambda x: (x[1]["weekly_change"], x[1]["upper_wick_pct"]), reverse=True
+    )[:5]:
+        if not allowed_signal(f"gencay_topwatch:{symbol}", price=s["price"]):
+            continue
+        oi = _num(ticker.get("holdVol"))
+        funding = _num(ticker.get("fundingRate"))
+        book_text = "Emir defteri alınamadı"
+        if book:
+            book_text = (
+                f"Anlık satış/alış derinliği (±%2,5): {book['ask_notional']:,.0f}$ / "
+                f"{book['bid_notional']:,.0f}$"
+            )
+            if book.get("sell_wall_price") and book.get("sell_wall_usdt"):
+                book_text += f" | En büyük görünen satış kademesi: {book['sell_wall_price']:.8g} ({book['sell_wall_usdt']:,.0f}$)"
+            if book.get("age_seconds") is not None:
+                book_text += f" | Veri yaşı: {book['age_seconds']:.0f} sn"
+        message = (
+            f"🪤 GENCAY TEPE / LİKİDİTE İZLEME — {symbol.replace('_','')}\n"
+            f"7G yükseliş: %{s['weekly_change']:.1f} | Zirveden düzeltme: %{s['drawdown']:.1f}\n"
+            f"Son fiyat: {s['price']:.8g} | 4S üst fitil: %{s['upper_wick_pct']:.0f}\n"
+            f"Önceki tepe üstü süpürme: EVET | Hacim: {s['volume_ratio']:.2f}x\n"
+            f"{book_text}\n"
+            f"OI (kontrat): {oi:,.0f} | Fonlama: %{funding*100:.4f}\n"
+            f"Önceki 3 mum tabanı: {s['breakdown_level']:.8g}\n\n"
+            "DURUM: TEPE REDDİ İZLEME. Bu henüz SHORT sinyali değil. "
+            "SHORT için 4S/15D aşağı kırılım ve kapanış teyidi beklenir.\n"
+            "Not: Emir defteri anlık ve çekilebilir; görünen satış kademesi likidasyon seviyesi değildir. "
+            "Likidasyon haritası verisi olmadan bu bölge yalnızca fiyat/fitil kaynaklı tahmini stop havuzudur."
+        )
+        try:
+            bot.send(message, config.SHORT_TOPIC_ID)
+            sent += 1
+        except Exception:
+            log.exception("Tepe radar Telegram gönderimi başarısız: %s", symbol)
+
+    log.info(
+        "Haftalık/tepe radarı: %s sözleşme incelendi, %s haftalık düzeltme adayı, %s üst-fitil reddi, %s uyarı gönderildi.",
+        len(selected), len(watches), len(rejections), sent,
+    )
+    return {"scanned": len(selected), "watches": len(watches), "rejections": len(rejections), "sent": sent}
