@@ -88,8 +88,8 @@ def analyze_weekly_pullback(candles):
     }
 
 
-def summarize_order_book(book, price):
-    """Summarize a current MEXC snapshot; walls are transient displayed orders."""
+def summarize_order_book(book, price, contract_size=None):
+    """Summarize a current MEXC snapshot; convert contract counts only with contractSize."""
     if not isinstance(book, dict) or price <= 0:
         return None
     asks, bids = book.get("asks") or [], book.get("bids") or []
@@ -106,17 +106,24 @@ def summarize_order_book(book, price):
                 continue
         return out
     ask_rows, bid_rows = rows(asks, "ask"), rows(bids, "bid")
-    ask_notional = sum(x[1] for x in ask_rows)
-    bid_notional = sum(x[1] for x in bid_rows)
+    ask_contracts = sum(x[1] / x[0] for x in ask_rows)
+    bid_contracts = sum(x[1] / x[0] for x in bid_rows)
+    size_ok = contract_size is not None and _num(contract_size) > 0
+    ask_notional = sum(x[1] * _num(contract_size) for x in ask_rows) if size_ok else None
+    bid_notional = sum(x[1] * _num(contract_size) for x in bid_rows) if size_ok else None
     wall = max(ask_rows, key=lambda x: x[1]) if ask_rows else None
+    wall_notional = wall[1] * _num(contract_size) if wall and size_ok else None
     stamp = int(_num(book.get("timestamp")))
     age_seconds = max(0, (datetime.now(timezone.utc).timestamp() * 1000 - stamp) / 1000) if stamp else None
     return {
         "ask_notional": ask_notional,
         "bid_notional": bid_notional,
-        "sell_buy_ratio": ask_notional / bid_notional if bid_notional else None,
+        "ask_contracts": ask_contracts,
+        "bid_contracts": bid_contracts,
+        "sell_buy_ratio": ask_notional / bid_notional if ask_notional is not None and bid_notional else None,
         "sell_wall_price": wall[0] if wall else None,
-        "sell_wall_usdt": wall[1] if wall else None,
+        "sell_wall_usdt": wall_notional,
+        "sell_wall_contracts": wall[1] / wall[0] if wall else None,
         "timestamp": stamp,
         "age_seconds": age_seconds,
     }
@@ -160,7 +167,12 @@ def run_market_radar(scanner):
             book_summary = None
             if setup["rejection"]:
                 book = exchange.order_book(symbol, limit=30)
-                book_summary = summarize_order_book(book, setup["price"])
+                try:
+                    contract_size = exchange.contract_size(symbol)
+                except Exception as exc:
+                    contract_size = None
+                    log.warning("%s contractSize alınamadı; emir defteri USDT'ye çevrilmeyecek: %s", symbol, exc)
+                book_summary = summarize_order_book(book, setup["price"], contract_size)
             item = (symbol, setup, turnover, day_move, book_summary, ticker)
             watches.append(item)
             if setup["rejection"]:
@@ -200,12 +212,20 @@ def run_market_radar(scanner):
         funding = _num(ticker.get("fundingRate"))
         book_text = "Emir defteri alınamadı"
         if book:
-            book_text = (
-                f"Anlık satış/alış derinliği (±%2,5): {book['ask_notional']:,.0f}$ / "
-                f"{book['bid_notional']:,.0f}$"
-            )
-            if book.get("sell_wall_price") and book.get("sell_wall_usdt"):
+            if book.get("ask_notional") is not None and book.get("bid_notional") is not None:
+                book_text = (
+                    f"Anlık satış/alış derinliği (±%2,5): {book['ask_notional']:,.0f}$ / "
+                    f"{book['bid_notional']:,.0f}$"
+                )
+            else:
+                book_text = (
+                    f"Anlık satış/alış derinliği: {book['ask_contracts']:,.0f} / "
+                    f"{book['bid_contracts']:,.0f} kontrat (contractSize yok; USDT karşılığı hesaplanmadı)"
+                )
+            if book.get("sell_wall_price") and book.get("sell_wall_usdt") is not None:
                 book_text += f" | En büyük görünen satış kademesi: {book['sell_wall_price']:.8g} ({book['sell_wall_usdt']:,.0f}$)"
+            elif book.get("sell_wall_price") and book.get("sell_wall_contracts") is not None:
+                book_text += f" | En büyük görünen satış kademesi: {book['sell_wall_price']:.8g} ({book['sell_wall_contracts']:,.0f} kontrat)"
             if book.get("age_seconds") is not None:
                 book_text += f" | Veri yaşı: {book['age_seconds']:.0f} sn"
         message = (
