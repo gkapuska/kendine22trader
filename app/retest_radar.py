@@ -8,7 +8,6 @@ import time
 from datetime import datetime, timezone
 
 from app import config
-from app.scanner import is_crypto_contract
 from app.utils.state import allowed_signal
 
 log = logging.getLogger(__name__)
@@ -21,6 +20,22 @@ BREAKOUT_VOLUME_RATIO = 1.6
 CONFIRM_VOLUME_RATIO = 1.25
 RETEST_TOLERANCE = 0.007
 INVALIDATION_TOLERANCE = 0.01
+NON_CRYPTO_MARKERS = (
+    "STOCK", "EQUITY", "SHARE", "ETF", "INDEX", "NASDAQ", "NYSE",
+    "SP500", "S&P", "DOWJONES", "DJI", "NIKKEI",
+)
+NON_CRYPTO_SYMBOLS = {
+    "MRVLSTOCK_USDT", "NVDASTOCK_USDT", "TSLASTOCK_USDT",
+    "AAPLSTOCK_USDT", "AMZNSTOCK_USDT", "GOOGSTOCK_USDT",
+    "META_STOCK_USDT", "MSFTSTOCK_USDT",
+}
+
+
+def is_crypto_contract(symbol):
+    if not symbol.endswith("_USDT") or symbol in NON_CRYPTO_SYMBOLS:
+        return False
+    base = symbol[:-5].upper()
+    return not any(marker in base for marker in NON_CRYPTO_MARKERS)
 
 
 def _num(value, default=0.0):
