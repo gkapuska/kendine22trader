@@ -4,7 +4,9 @@ This module deliberately emits WATCH alerts only. A wick or a visible order-book
 wall is not, by itself, a short entry or proof of liquidation activity.
 """
 import logging
+import os
 import time
+import requests
 from datetime import datetime, timezone
 
 from app import config
@@ -131,6 +133,93 @@ def summarize_order_book(book, price, contract_size=None):
     }
 
 
+
+_CG_PAIR_CACHE = {}
+_CG_PAIR_CACHE_AT = 0
+_CG_DISABLED_UNTIL = 0
+
+
+def _coinglass_liquidation_zones(symbol, current_price):
+    """Optional CoinGlass MEXC pair liquidation map; intensities are NOT USD."""
+    global _CG_PAIR_CACHE, _CG_PAIR_CACHE_AT, _CG_DISABLED_UNTIL
+    api_key = os.getenv("COINGLASS_API_KEY", "").strip()
+    if not api_key or time.time() < _CG_DISABLED_UNTIL or current_price <= 0:
+        return None
+    headers = {"CG-API-KEY": api_key, "accept": "application/json"}
+    try:
+        if not _CG_PAIR_CACHE or time.time() - _CG_PAIR_CACHE_AT > 3600:
+            pairs_response = requests.get(
+                "https://open-api-v4.coinglass.com/api/futures/supported-exchange-pairs",
+                params={"exchange": "MEXC"}, headers=headers, timeout=10,
+            )
+            pairs_response.raise_for_status()
+            pairs_payload = pairs_response.json()
+            if str(pairs_payload.get("code")) != "0":
+                raise ValueError("CoinGlass supported-pairs response not successful")
+            rows = (pairs_payload.get("data") or {}).get("MEXC") or []
+            _CG_PAIR_CACHE = {
+                str(row.get("base_asset", "")).upper(): row.get("instrument_id")
+                for row in rows
+                if row.get("quote_asset") == "USDT"
+                and row.get("settlement_currency") == "USDT"
+                and row.get("instrument_id")
+                and not row.get("expiry_time")
+            }
+            _CG_PAIR_CACHE_AT = time.time()
+        base = symbol[:-5].upper() if symbol.endswith("_USDT") else symbol.upper()
+        instrument = _CG_PAIR_CACHE.get(base)
+        if not instrument:
+            return None
+        response = requests.get(
+            "https://open-api-v4.coinglass.com/api/futures/liquidation/map",
+            params={"exchange": "MEXC", "symbol": instrument, "range": "1d"},
+            headers=headers, timeout=10,
+        )
+        response.raise_for_status()
+        payload = response.json()
+        if str(payload.get("code")) != "0":
+            message = str(payload.get("msg") or "CoinGlass liquidation-map permission or data error")
+            if "401" in message or "permission" in message.lower() or "plan" in message.lower():
+                _CG_DISABLED_UNTIL = time.time() + 3600
+            log.warning("CoinGlass likidasyon haritası %s: %s", symbol, message)
+            return None
+        data = payload.get("data") or {}
+        raw_map = data.get("data") or {}
+        levels = []
+        for level_key, entries in raw_map.items():
+            price_level = _num(level_key)
+            if price_level <= 0 or not isinstance(entries, list):
+                continue
+            intensity = 0.0
+            for entry in entries:
+                if isinstance(entry, (list, tuple)) and len(entry) > 1:
+                    intensity += _num(entry[1])
+            if intensity > 0:
+                levels.append((price_level, intensity))
+        above = sorted((x for x in levels if x[0] > current_price), key=lambda x: x[1], reverse=True)[:3]
+        below = sorted((x for x in levels if x[0] < current_price), key=lambda x: x[1], reverse=True)[:3]
+        return {
+            "source": "CoinGlass MEXC model map",
+            "last_price": _num(data.get("last_price")),
+            "above": above,
+            "below": below,
+        }
+    except Exception as exc:
+        log.warning("CoinGlass MEXC likidasyon haritası kullanılamıyor (%s): %s", symbol, exc)
+        return None
+
+
+def format_liquidation_zones(zones):
+    if not zones:
+        return "CoinGlass haritası yok; yalnızca mumlardan türetilen tahmini stop havuzu kullanılıyor."
+    def fmt(items):
+        return " · ".join(f"{price:.8g} (yoğunluk {intensity:.1f})" for price, intensity in items) or "veri yok"
+    return (
+        "CoinGlass MEXC model yoğunluğu — üst: " + fmt(zones["above"])
+        + " | alt: " + fmt(zones["below"])
+        + " | Yoğunluk USD/likidasyon tutarı değildir."
+    )
+
 def run_market_radar(scanner):
     """Scan liquid MEXC contracts for weekly gainers in correction and top wicks."""
     exchange = scanner.exchange
@@ -189,6 +278,9 @@ def run_market_radar(scanner):
                     contract_size = None
                     log.warning("%s contractSize alınamadı; emir defteri USDT'ye çevrilmeyecek: %s", symbol, exc)
                 book_summary = summarize_order_book(book, setup["price"], contract_size)
+                liquidation_map = _coinglass_liquidation_zones(symbol, setup["price"])
+                if book_summary is not None:
+                    book_summary["liquidation_map"] = liquidation_map
             item = (symbol, setup, turnover, day_move, book_summary, ticker)
             watches.append(item)
             if setup["rejection"]:
@@ -244,6 +336,7 @@ def run_market_radar(scanner):
                 book_text += f" | En büyük görünen satış kademesi: {book['sell_wall_price']:.8g} ({book['sell_wall_contracts']:,.0f} kontrat)"
             if book.get("age_seconds") is not None:
                 book_text += f" | Veri yaşı: {book['age_seconds']:.0f} sn"
+        liquidation_text = format_liquidation_zones(book.get("liquidation_map") if book else None)
         message = (
             f"🪤 GENCAY TEPE / LİKİDİTE İZLEME — {symbol.replace('_','')}\n"
             f"7G yükseliş: %{s['weekly_change']:.1f} | Zirveden düzeltme: %{s['drawdown']:.1f}\n"
@@ -251,7 +344,8 @@ def run_market_radar(scanner):
             f"Önceki tepe üstü süpürme: EVET | Hacim: {s['volume_ratio']:.2f}x\n"
             f"{book_text}\n"
             f"OI (kontrat): {oi:,.0f} | Fonlama: %{funding*100:.4f}\n"
-            f"Önceki 3 mum tabanı: {s['breakdown_level']:.8g}\n\n"
+            f"Önceki 3 mum tabanı: {s['breakdown_level']:.8g}\n"
+            f"{liquidation_text}\n\n"
             "DURUM: TEPE REDDİ İZLEME. Bu henüz SHORT sinyali değil. "
             "SHORT için 4S/15D aşağı kırılım ve kapanış teyidi beklenir.\n"
             "Not: Emir defteri anlık ve çekilebilir; görünen satış kademesi likidasyon seviyesi değildir. "
