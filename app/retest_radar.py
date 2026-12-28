@@ -30,11 +30,24 @@ NON_CRYPTO_SYMBOLS = {
     "META_STOCK_USDT", "MSFTSTOCK_USDT",
 }
 
+NON_CRYPTO_BASES = {
+    # Tokenized equities / indices that may be listed among MEXC contracts.
+    "NVIDIA", "NVDA", "APPLE", "AAPL", "TESLA", "TSLA", "MICROSOFT", "MSFT",
+    "AMAZON", "AMZN", "GOOGLE", "GOOG", "ALPHABET", "META", "FACEBOOK",
+    "COINBASE", "COIN", "MSTR", "MICROSTRATEGY", "AMD", "INTEL", "INTC",
+    "PALANTIR", "PLTR", "NETFLIX", "NFLX", "ORACLE", "CRM", "SALESFORCE",
+    "BROADCOM", "AVGO", "ARM", "QCOM", "QUALCOMM", "DISNEY", "DIS",
+    "BERKSHIRE", "JPMORGAN", "JPM", "GOLDMAN", "GS", "SP500", "US30",
+}
+
 
 def is_crypto_contract(symbol):
+    symbol = str(symbol or "").upper()
     if not symbol.endswith("_USDT") or symbol in NON_CRYPTO_SYMBOLS:
         return False
-    base = symbol[:-5].upper()
+    base = symbol[:-5]
+    if base in NON_CRYPTO_BASES:
+        return False
     return not any(marker in base for marker in NON_CRYPTO_MARKERS)
 
 
@@ -266,7 +279,7 @@ class RetestRadar:
         for ticker in self.scanner.exchange.tickers():
             symbol = str(ticker.get("symbol") or "")
             price = _num(ticker.get("lastPrice") or ticker.get("last"))
-            turnover = _num(ticker.get("amount24") or ticker.get("amount"))
+            turnover = _num(ticker.get("amount24"))
             move = _num(ticker.get("riseFallRate"))
             if abs(move) <= 1:
                 move *= 100
