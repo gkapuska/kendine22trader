@@ -38,13 +38,13 @@ def _ema(values, period):
 def analyze_weekly_pullback(candles):
     """Use 42 closed 4h candles (~7 days), with no forming candle."""
     rows = candles[:-1] if candles else []
-    if len(rows) < 42:
+    if len(rows) < 50:
         return None
-    rows = rows[-42:]
-    closes = [_num(x.get("close")) for x in rows]
-    highs = [_num(x.get("high")) for x in rows]
-    lows = [_num(x.get("low")) for x in rows]
-    volumes = [_num(x.get("vol")) for x in rows]
+    week_rows = rows[-42:]
+    closes = [_num(x.get("close")) for x in week_rows]
+    highs = [_num(x.get("high")) for x in week_rows]
+    lows = [_num(x.get("low")) for x in week_rows]
+    volumes = [_num(x.get("vol")) for x in week_rows]
     if min(closes) <= 0 or min(highs) <= 0:
         return None
 
@@ -52,7 +52,7 @@ def analyze_weekly_pullback(candles):
     swing_high = max(highs)
     drawdown = (swing_high - closes[-1]) / swing_high * 100 if swing_high else 0
     ema20 = _ema(closes, 20)
-    ema50 = _ema(closes, 42)  # long-window trend proxy over the full week
+    ema50 = _ema([_num(x.get("close")) for x in rows], 50)
     trend_intact = bool(ema20 and closes[-1] > ema20 * 0.96 and closes[-1] > ema50 * 0.94)
     if weekly_change < MIN_WEEKLY_RISE_PCT or not (MIN_CORRECTION_PCT <= drawdown <= MAX_CORRECTION_PCT):
         return None
@@ -158,7 +158,7 @@ def run_market_radar(scanner):
     watches, rejections = [], []
     for turnover, day_move, symbol, ticker, last_price in selected:
         try:
-            candles = exchange.analysis_klines(symbol, "Hour4", 50)
+            candles = exchange.analysis_klines(symbol, "Hour4", 60)
             setup = analyze_weekly_pullback(candles)
             if not setup or not setup["trend_intact"]:
                 continue
