@@ -14,7 +14,7 @@ from app.utils.state import allowed_signal
 log = logging.getLogger(__name__)
 
 MIN_WEEKLY_RISE_PCT = 18.0
-MIN_TURNOVER_USDT = 50_000
+MIN_TURNOVER_USDT = config.MIN_TURNOVER_USDT
 MAX_SYMBOLS_PER_CYCLE = 80
 ALWAYS_MOVERS_PER_CYCLE = 15
 MIN_CORRECTION_PCT = 2.0
