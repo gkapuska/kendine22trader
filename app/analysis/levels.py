@@ -106,5 +106,5 @@ def fibonacci_levels(candles, current_price, side='LONG', lookback=80):
         extension_levels = [{'ratio': x, 'price': swing_low + span*x} for x in extensions]
     else:
         retracements = [{'ratio': x, 'price': swing_low + span*x} for x in ratios]
-        extension_levels = [{'ratio': x, 'price': swing_high - span*(x-1)} for x in extensions]
+        extension_levels = [{'ratio': x, 'price': swing_high - span*x} for x in extensions]
     return {'side': side, 'swing_low': swing_low, 'swing_high': swing_high, 'retracements': retracements, 'extensions': extension_levels}
