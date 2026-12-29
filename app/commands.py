@@ -55,7 +55,7 @@ class Commands:
                 change = self._change(ticker)
             except (TypeError, ValueError):
                 continue
-            if turnover >= min_turnover and price > 0 and abs(change) <= 200:
+            if turnover >= min_turnover and price > 0 and abs(change) <= 1000:
                 rows.append({"symbol": symbol, "turnover": turnover, "price": price, "change": change})
         return rows
 
