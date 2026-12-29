@@ -82,7 +82,7 @@ class Scanner:
                 continue
             if turnover < MIN_TURNOVER_USDT:
                 continue
-            if abs(move) > 100:
+            if abs(move) > 1000:
                 continue
             eligible.append({"symbol": symbol, "turnover": turnover, "move": move, "move_abs": abs(move)})
         # Reserve 250 slots for the strongest 24h movers (both directions).
