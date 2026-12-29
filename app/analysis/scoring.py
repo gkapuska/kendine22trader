@@ -1,5 +1,5 @@
 from app.analysis.indicators import rsi, pct_change
-from app.analysis.levels import ema, liquidity_levels
+from app.analysis.levels import ema, liquidity_levels, fibonacci_levels
 
 RSI_PERIOD = 14
 DEFAULT_TIMEFRAME = "1H"
@@ -456,7 +456,7 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
     }
 
 
-def analyze_open_position(result, side, entry, candles_4h=None, current_price=None):
+def analyze_open_position(result, side, entry, candles_4h=None, current_price=None, candles_1h=None):
     """Analyze an already-open position from its entry and current market structure."""
     side = side.upper()
     if side not in ("LONG", "SHORT") or entry <= 0:
@@ -484,6 +484,7 @@ def analyze_open_position(result, side, entry, candles_4h=None, current_price=No
     below = unique_levels([dict(x, label=x.get("label", "1H")) for x in below], descending=True)
     above = unique_levels([dict(x, label=x.get("label", "1H")) for x in above])
     atr_value = float(result.get("atr") or current * 0.01)
+    fib = fibonacci_levels(_closed(candles_1h or []), current, side)
     closed_4h = _closed(candles_4h or [])
     closes_4h = [float(c["close"]) for c in closed_4h]
     ema200_4h = ema(closes_4h, 200) if len(closes_4h) >= 200 else None
@@ -538,6 +539,14 @@ def analyze_open_position(result, side, entry, candles_4h=None, current_price=No
         if len(targets) == 3:
             break
 
+    if fib:
+        for level in fib['extensions']:
+            price = float(level['price'])
+            if (side == 'LONG' and price > current) or (side == 'SHORT' and price < current):
+                if not any(abs(price / float(x['price']) - 1) < 0.0035 for x in targets):
+                    targets.append({'price': price, 'label': 'Fib %.3f uzatma' % level['ratio'], 'r_multiple': None})
+        targets.sort(key=lambda x: float(x['price']), reverse=(side == 'SHORT'))
+        targets = targets[:5]
     if weakening:
         momentum = "⚠️ Zayıflama işareti var"
     elif score >= 70:
@@ -559,6 +568,7 @@ def analyze_open_position(result, side, entry, candles_4h=None, current_price=No
         "rsi": result.get("rsi"), "change_1h": result.get("change_1h"),
         "volume_ratio": result.get("volume_ratio"),
         "support": one_hour.get("support"), "resistance": one_hour.get("resistance"),
+        "fibonacci": fib,
         "breakdown_support": (below[0] if side == "SHORT" and below else None),
         "next_support": (below[1] if side == "SHORT" and len(below) > 1 else None),
     }
