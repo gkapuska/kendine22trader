@@ -397,6 +397,8 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
     short_tp = support["price"] if support and support["price"] < last else None
     long_trade = _pivot_trade_levels("LONG", last, long_sl, levels)
     short_trade = _pivot_trade_levels("SHORT", last, short_sl, levels)
+    fibonacci_long = fibonacci_levels(candles, last, "LONG")
+    fibonacci_short = fibonacci_levels(candles, last, "SHORT")
     long_valid = long_valid and long_trade["risk_pct"] <= MAX_STOP_DISTANCE_PCT and bool(long_trade["targets"])
     short_valid = short_valid and short_trade["risk_pct"] <= MAX_STOP_DISTANCE_PCT and bool(short_trade["targets"])
     long_diagnostic_risk = (f"Stop mesafesi çok geniş: %{long_trade['risk_pct']:.1f} (üst sınır %{MAX_STOP_DISTANCE_PCT:.0f})"
@@ -449,6 +451,7 @@ def evaluate(symbol, candles, ticker=None, timeframe=DEFAULT_TIMEFRAME, confirm_
         "long_sl": long_sl, "short_sl": short_sl,
         "long_tp": long_tp, "short_tp": short_tp,
         "long_trade": long_trade, "short_trade": short_trade,
+        "fibonacci_long": fibonacci_long, "fibonacci_short": fibonacci_short,
         "support_gap": support_gap, "resistance_gap": resistance_gap,
         "volume_breakout_long": volume_breakout_long,
         "volume_breakout_short": volume_breakout_short,
