@@ -222,7 +222,7 @@ class Commands:
             return f"{symbol}: Pozisyon değerlendirmesi için yeterli kapanmış mum verisi yok."
         closed_15m = candles_15m[:-1]
         current = float(closed_15m[-1]["close"]) if closed_15m else result["price"]
-        p = analyze_open_position(result, side, entry, candles_4h, current)
+        p = analyze_open_position(result, side, entry, candles_4h, current, candles_1h)
         stop = p["stop"]
         support = p.get("support")
         resistance = p.get("resistance")
@@ -248,7 +248,15 @@ class Commands:
             stop_advice += f" | 4S EMA200: {p['ema200_4h']:.8g}; kapanış teyidi bekleniyor."
         else:
             stop_advice += " | 4S EMA200 için 200 kapanmış MEXC mumu henüz yok."
-        target_lines = "\n".join(f"• {x['price']:.8g}" for x in p["targets"][:3]) or "• Yakın doğrulanmış hedef yok."
+        target_lines = "\\n".join("• %.8g — %s" % (x['price'], x.get('label', 'yapısal hedef')) for x in p['targets'][:5]) or "• Yakın doğrulanmış yapısal hedef yok."
+        fib = p.get('fibonacci')
+        if fib:
+            fib_retrace = "\\n".join("• Fib %.3f: %.8g" % (x['ratio'], x['price']) for x in fib['retracements'])
+            fib_extensions = "\\n".join("• Fib %.3f: %.8g" % (x['ratio'], x['price']) for x in fib['extensions'])
+            fib_text = ("Swing dip %.8g → tepe %.8g\\n" % (fib['swing_low'], fib['swing_high']) +
+                        "Geri çekilme destek/dirençleri:\\n" + fib_retrace + "\\nUzatma hedefleri:\\n" + fib_extensions)
+        else:
+            fib_text = "Yeterli sıralı swing verisi yok; Fibonacci seviyeleri hesaplanmadı."
         return (
             f"📍 {symbol.replace('_','')} — {side} POZİSYON KONTROLÜ\n"
             f"{danger_word}\n"
@@ -257,7 +265,7 @@ class Commands:
             f"KRİTİK SEVİYE: {critical:.8g}\n{action}\n\n"
             f"Önerilen takip stopu: {stop:.8g}\n{stop_advice}\n"
             f"Stopu zararı büyütecek yönde uzaklaştırma.\n\n"
-            f"Yakın hedefler:\n{target_lines}\n\n"
+            f"Fibonacci destek/direnç ve uzatmalar:\\n{fib_text}\\n\\n"\n            f"Yakın hedefler:\\n{target_lines}\\n\\n"
             "Bu değerlendirme mevcut mum kapanışlarına dayanır; otomatik emir vermez."
         )
 
