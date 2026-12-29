@@ -251,7 +251,7 @@ class Commands:
         target_lines = "\n".join("• %.8g — %s" % (x['price'], x.get('label', 'yapısal hedef')) for x in p['targets'][:5]) or "• Yakın doğrulanmış yapısal hedef yok."
         fib = p.get('fibonacci')
         if fib:
-            fib_retrace = "\n".join("• Fib %.3f: %.8g" % (x['ratio'], x['price']) for x in fib['retracements'])
+            fib_retrace = "\n".join("• Fib %.3f: %.8g (%s)" % (x['ratio'], x['price'], "destek" if x['price'] < current else "direnç") for x in fib['retracements'])
             fib_extensions = "\n".join("• Fib %.3f: %.8g" % (x['ratio'], x['price']) for x in fib['extensions'])
             fib_text = ("Swing dip %.8g → tepe %.8g\n" % (fib['swing_low'], fib['swing_high']) +
                         "Geri çekilme destek/dirençleri:\n" + fib_retrace + "\nUzatma hedefleri:\n" + fib_extensions)
@@ -267,6 +267,8 @@ class Commands:
             f"Stopu zararı büyütecek yönde uzaklaştırma.\n\n"
             f"Fibonacci destek/direnç ve uzatmalar:\n{fib_text}\n\n"
             f"Yakın hedefler:\n{target_lines}\n\n"
+            f"PumpGlass grafik: https://pumpglass.com/charts/{symbol.replace('_', '')}\n"
+            f"PumpGlass likidasyon haritası: https://pumpglass.com/heatmap/{symbol.replace('_', '')}\n\n"
             "Bu değerlendirme mevcut mum kapanışlarına dayanır; otomatik emir vermez."
         )
 
