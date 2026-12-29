@@ -263,12 +263,38 @@ class Scanner:
             f"TP{i}: {item['price']:.8g}"
             for i, item in enumerate(targets, 1)
         ) or "Henüz doğrulanmış hedef yok"
+        fib = r.get("fibonacci_long" if side == "LONG" else "fibonacci_short")
+        if fib:
+            retracements = "\n".join(
+                "• Fib %.3f: %.8g (%s)" % (
+                    item["ratio"], item["price"],
+                    "destek" if item["price"] < entry else "direnç"
+                )
+                for item in fib["retracements"]
+            )
+            extensions = "\n".join(
+                "• Fib %.3f: %.8g" % (item["ratio"], item["price"])
+                for item in fib["extensions"]
+            )
+            fib_text = (
+                "Swing dip %.8g → tepe %.8g\n" % (fib["swing_low"], fib["swing_high"])
+                + "Geri çekilme seviyeleri:\n" + retracements
+                + "\nUzatma hedefleri:\n" + extensions
+            )
+        else:
+            fib_text = "Yeterli sıralı swing verisi yok; Fibonacci hesaplanmadı."
+        pair = r["symbol"].replace("_", "")
+        pumpglass_chart = "https://pumpglass.com/charts/" + pair
+        pumpglass_heatmap = "https://pumpglass.com/heatmap/" + pair
         return (
-            f"📍 GENCAY {side} — {r['symbol'].replace('_','')}\n"
+            f"📍 GENCAY {side} — {pair}\n"
             f"GİRİŞ: {entry:.8g}\n"
             f"STOP: {stop:.8g}\n"
             f"HEDEFLER: {target_text}\n"
             f"Risk mesafesi: %{trade.get('risk_pct', 0):.1f}\n\n"
+            f"FIBONACCI DESTEK / DİRENÇ:\n{fib_text}\n\n"
+            f"PumpGlass grafik: {pumpglass_chart}\n"
+            f"PumpGlass likidasyon haritası: {pumpglass_heatmap}\n\n"
             "GELİŞME: Pozisyon takipte. Hedef/stop durumu değiştikçe güncelleme yapılır.\n"
             "SONUÇ: Kapanış gerçekleştiğinde net sonuç ayrıca bildirilir."
         )
