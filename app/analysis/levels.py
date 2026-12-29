@@ -76,3 +76,35 @@ def liquidity_levels(candles, price):
         "levels_above": above[:3],
         "atr": volatility or None,
     }
+
+
+def fibonacci_levels(candles, current_price, side='LONG', lookback=80):
+    rows = list(candles or [])[-lookback:]
+    side = str(side).upper()
+    if side not in ('LONG', 'SHORT') or len(rows) < 10 or current_price <= 0:
+        return None
+    highs = [float(c.get('high', 0) or 0) for c in rows]
+    lows = [float(c.get('low', 0) or 0) for c in rows]
+    if min(lows) <= 0:
+        return None
+    if side == 'LONG':
+        low_i = min(range(len(lows)), key=lows.__getitem__)
+        if low_i >= len(rows) - 3: return None
+        high_i = low_i + max(range(len(highs[low_i:])), key=lambda j: highs[low_i + j])
+        swing_low, swing_high = lows[low_i], highs[high_i]
+    else:
+        high_i = max(range(len(highs)), key=highs.__getitem__)
+        if high_i >= len(rows) - 3: return None
+        low_i = high_i + min(range(len(lows[high_i:])), key=lambda j: lows[high_i + j])
+        swing_high, swing_low = highs[high_i], lows[low_i]
+    span = swing_high - swing_low
+    if span <= 0 or span / max(swing_low, 1e-12) < 0.005: return None
+    ratios = (0.236, 0.382, 0.500, 0.618, 0.786)
+    extensions = (1.272, 1.414, 1.618, 2.000, 2.618)
+    if side == 'LONG':
+        retracements = [{'ratio': x, 'price': swing_high - span*x} for x in ratios]
+        extension_levels = [{'ratio': x, 'price': swing_low + span*x} for x in extensions]
+    else:
+        retracements = [{'ratio': x, 'price': swing_low + span*x} for x in ratios]
+        extension_levels = [{'ratio': x, 'price': swing_high - span*(x-1)} for x in extensions]
+    return {'side': side, 'swing_low': swing_low, 'swing_high': swing_high, 'retracements': retracements, 'extensions': extension_levels}
